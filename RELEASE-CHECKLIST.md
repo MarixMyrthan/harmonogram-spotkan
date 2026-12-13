@@ -26,3 +26,7 @@
 Nie włączać ANDROID_PUBLISH_RELEASES przed testami i konfiguracją klucza. IPA z CI jest niepodpisane. Widżet iOS i push wymagają konfiguracji uprawnień, identyfikatorów oraz podpisu; nie są częścią gotowej dystrybucji. Produkcyjne strony i bazy nie są zmieniane w tej gałęzi.
 
 Przed pierwszą podpisaną kompilacją Android skonfiguruj cztery sekrety podpisu oraz `ANDROID_SIGNER_SHA256` za pomocą lokalnego skryptu. Zweryfikowany odcisk certyfikatu w BUILD-INFO.json musi zgadzać się między wydaniami. Nie zastępuj zagubionego klucza nowym pod tym samym identyfikatorem i nie zmieniaj odcisku tylko w celu obejścia kontroli.
+
+## Pierwsze wydanie podpisane Android
+
+Po zapisaniu wszystkich czterech sekretów i zmiennej ANDROID_SIGNER_SHA256 uruchom nową kompilację na gałęzi android. Sekrety repozytorium są odczytywane przy kolejkowaniu uruchomienia, dlatego wcześniejszy zielony workflow może zawierać tylko APK debug. W nowym uruchomieniu sprawdź, czy etapy Assemble unsigned release APK, Sign and verify release APK oraz Upload signed release APK zakończyły się sukcesem, a nie statusem skipped. Do pierwszego testu pobierz artefakt podpisany, rozpakuj ZIP, sprawdź SHA256SUMS.txt i BUILD-INFO.json. Jeżeli wcześniej zainstalowano wersję debug z innym podpisem, odinstalowanie jej może wyczyścić lokalne dane i sesję. Nie włączaj automatycznej publikacji przed pomyślną instalacją i testem aktualizacji. Nie przesyłaj plików .p12 ani haseł w zgłoszeniach lub wiadomościach.
