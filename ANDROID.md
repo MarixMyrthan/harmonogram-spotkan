@@ -124,3 +124,7 @@ Po aktualizacji Capacitor i Vite audyt obu drzew zależności wykazał zero znan
 ## Odzyskiwanie kompilacji Gradle
 
 Dwie kolejne próby CI nie rozwiązały zależności Maven wymaganych przez AGP 8.13.0 mimo poprawnych testów i kompilacji WWW. Tymczasowo wyłączono odtwarzanie pamięci podręcznej Gradle i dodano --refresh-dependencies przy ponowieniach. To próba diagnostyczna, nie potwierdzona jeszcze naprawa. Nie zmieniano wersji AGP ani źródeł Maven i nie wyłączano kontroli bezpieczeństwa. Po potwierdzeniu stabilnego pobierania można przywrócić cache.
+
+## Ochrona stałego podpisu Android
+
+Przed pierwszym wydaniem uruchom lokalnie `scripts/setup-android-signing.ps1` z JDK i GitHub CLI. Skrypt sprawdza hasło i wylicza SHA-256 publicznego certyfikatu klucza. Zapisuje odcisk jako zmienną repozytorium `ANDROID_SIGNER_SHA256`, nie sekret. Jeśli istnieje inny zatwierdzony odcisk, odmawia podmiany klucza. CI sprawdza zgodność certyfikatu APK release z tą zmienną i zapisuje odcisk w BUILD-INFO.json; brak zmiennej lub niezgodność blokują wydanie podpisanego artefaktu. Przy konfiguracji ręcznej wyeksportuj certyfikat w formacie DER poleceniem `keytool -exportcert -keystore <plik.p12> -alias spotkania -file certificate.der`, wylicz SHA-256 `Get-FileHash certificate.der -Algorithm SHA256` i ustaw zmienną. Nie zmieniaj zatwierdzonego odcisku przy zwykłej aktualizacji. Klucz i hasło przechowuj lokalnie w bezpiecznej kopii. Nadal nie włączaj publikacji przed testem aktualizacji.

@@ -24,3 +24,5 @@
 | iOS | Podpisana instalacja, powyższe funkcje dostępne na iOS, Face ID, safe area |
 
 Nie włączać ANDROID_PUBLISH_RELEASES przed testami i konfiguracją klucza. IPA z CI jest niepodpisane. Widżet iOS i push wymagają konfiguracji uprawnień, identyfikatorów oraz podpisu; nie są częścią gotowej dystrybucji. Produkcyjne strony i bazy nie są zmieniane w tej gałęzi.
+
+Przed pierwszą podpisaną kompilacją Android skonfiguruj cztery sekrety podpisu oraz `ANDROID_SIGNER_SHA256` za pomocą lokalnego skryptu. Zweryfikowany odcisk certyfikatu w BUILD-INFO.json musi zgadzać się między wydaniami. Nie zastępuj zagubionego klucza nowym pod tym samym identyfikatorem i nie zmieniaj odcisku tylko w celu obejścia kontroli.
