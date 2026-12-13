@@ -1,3 +1,4 @@
+import { NativeAppLock } from './components/NativeAppLock'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
@@ -9,6 +10,6 @@ if (import.meta.env.MODE === 'android') {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <NativeAppLock><App /></NativeAppLock>
   </StrictMode>,
 )

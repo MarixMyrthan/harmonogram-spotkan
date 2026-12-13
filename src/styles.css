@@ -791,3 +791,8 @@ input:disabled, textarea:disabled { background: #f2f3f6; color: #9aa2b1; }
 .day-reminder-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .day-reminder-actions label { flex: 1 1 100px; }
 .day-reminder-actions input { min-width: 100px; }
+
+.native-locked-content[hidden] { display: none !important; }
+.native-lock-screen .auth-card { display: grid; gap: .9rem; }
+.native-lock-settings { display: grid; gap: .35rem; }
+.native-lock-settings > button { justify-self: start; }
