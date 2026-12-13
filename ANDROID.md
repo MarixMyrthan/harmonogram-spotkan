@@ -120,3 +120,7 @@ Raport z CI wykazał pakiet tar 7.5.24, zależność pośrednią @capacitor/cli 
 ## Dalsza aktualizacja narzędzi kompilacji
 
 Po aktualizacji Capacitor i Vite audyt obu drzew zależności wykazał zero znanych podatności. Zatwierdzono dokładny lockfile wygenerowany w CI, zweryfikowany sumą SHA-256 z raportu. Kolejne kompilacje używają wyłącznie npm ci; tymczasowy eksport lockfile został usunięty. Publikacja nadal wymaga pozytywnego aktualnego audytu i konfiguracji podpisu.
+
+## Odzyskiwanie kompilacji Gradle
+
+Dwie kolejne próby CI nie rozwiązały zależności Maven wymaganych przez AGP 8.13.0 mimo poprawnych testów i kompilacji WWW. Tymczasowo wyłączono odtwarzanie pamięci podręcznej Gradle i dodano --refresh-dependencies przy ponowieniach. To próba diagnostyczna, nie potwierdzona jeszcze naprawa. Nie zmieniano wersji AGP ani źródeł Maven i nie wyłączano kontroli bezpieczeństwa. Po potwierdzeniu stabilnego pobierania można przywrócić cache.
