@@ -132,3 +132,7 @@ W aplikacji mobilnej wersja, ręczne sprawdzanie aktualizacji, haptyka, i blokad
 ## Wycofanie widżetu
 
 Widżet ekranu głównego został usunięty z interfejsu i natywnego projektu Android. Zachowano identyfikator aplikacji, podpis, kalendarz i ustawienia konta. Jeśli poprzednia wersja miała przypięty widżet, launcher może wymagać ręcznego usunięcia jego pozostałości.
+
+## Rozdzielenie ustawień i aktualizacji
+
+Na dole okna profilu znajduje się domyślnie zwinięty przycisk „Ustawienia aplikacji mobilnej” (haptyka i blokada aplikacji). Obok żółtej żarówki w nagłówku natywnej aplikacji znajduje się osobny przycisk Aktualizacje (ikona pobierania). Otwiera okno z numerem wersji, ręcznym sprawdzaniem Android oraz pobieraniem wydania. Kropka dostępnej aktualizacji jest przy nowym przycisku, nie przy kole zębatym. Automatyczne sprawdzanie Android nadal działa. W iOS okno podaje numer wersji i informację o braku skonfigurowanego kanału dystrybucji. Bez zmian w wersji WWW.
