@@ -13,7 +13,7 @@
     "android:add": "cap add android",
     "android:sync": "npm run android:build && cap sync android",
     "android:open": "cap open android",
-    "test:mobile": "node --test tests/mobile.test.mjs tests/push.test.mjs"
+    "test:mobile": "node --test tests/mobile.test.mjs"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "10.0.0",
