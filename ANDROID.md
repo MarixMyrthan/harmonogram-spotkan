@@ -69,3 +69,9 @@ W Settings → Secrets and variables → Actions → New repository secret dodaj
 - ANDROID_KEY_PASSWORD — hasło klucza (dla PKCS12 zazwyczaj takie samo jak magazynu)
 
 Wyczyść schowek, przechowuj zaszyfrowaną kopię klucza i hasła poza repozytorium. Utrata klucza może uniemożliwić aktualizację już zainstalowanych aplikacji. Użyj osobnego klucza dla każdego harmonogramu. Workflow nie publikuje APK w Releases automatycznie. Przed dystrybucją sprawdzić poprawność podpisu, instalację i aktualizację na telefonie.
+
+## Integracja mobilna i identyfikacja aplikacji
+
+Dodano plugin @capacitor/app 8.0.0. Wersja Android zamyka kolejno aktywne okna i minimalizuje aplikację na ekranie głównym. Android/iOS odświeżają kalendarz, propozycje oraz otwarty czat po powrocie z tła lub odzyskaniu połączenia. Nie oznacza to obsługi offline ani powiadomień w tle.
+
+Skrypt scripts/native-branding.py generuje własny niebieski kalendarz w natywnych zasobach po utworzeniu projektu. To wstępna ikona, bez nowego splash screena. Przy lokalnym budowaniu uruchom python scripts/native-branding.py android (lub ios na Macu) po poleceniu add. Przed scaleniem do main należy zaktualizować lockfile; na gałęzi mobilnej wykonaj npm run android:deps przed kompilacją WWW lub natywną. 
