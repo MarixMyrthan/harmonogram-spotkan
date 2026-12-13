@@ -18,7 +18,6 @@ Wymagania: Node 24, Android Studio 2025.2.1 lub nowsze, JDK 21, Android SDK 36. 
 
 ```powershell
 npm ci
-npm run android:deps
 npm run android:build
 npm run android:add
 npm run android:open
@@ -37,7 +36,7 @@ Po kolejnych zmianach w kodzie React wykonaj z głównego katalogu `npm run andr
 
 ### Decyzja dla pierwszej wersji testowej
 
-Android jest generowany z przypiętych wersji Capacitor. Polecenie `android:deps` aktualizuje lokalne package.json i package-lock.json; repozytorium zachowuje na razie istniejący lockfile WWW, żeby nie zmieniać procesu deploy. Przed wersją produkcyjną należy zatwierdzić wygenerowany lockfile i natywny projekt Android, aby utrwalić zasoby, wersjonowanie i konfigurację podpisu. Nie nadpisywać lokalnych zmian automatycznie.
+Android jest generowany z przypiętych wersji Capacitor. Zatwierdzony package-lock.json obejmuje wszystkie zależności mobilne; wystarczy npm ci. Natywne zasoby są generowane skryptami.
 
 ## Testy na telefonie
 
@@ -74,7 +73,7 @@ Wyczyść schowek, przechowuj zaszyfrowaną kopię klucza i hasła poza repozyto
 
 Dodano plugin @capacitor/app 8.0.0. Wersja Android zamyka kolejno aktywne okna i minimalizuje aplikację na ekranie głównym. Android/iOS odświeżają kalendarz, propozycje oraz otwarty czat po powrocie z tła lub odzyskaniu połączenia. Nie oznacza to obsługi offline ani powiadomień w tle.
 
-Skrypt scripts/native-branding.py generuje własny niebieski kalendarz w natywnych zasobach po utworzeniu projektu. To wstępna ikona, bez nowego splash screena. Przy lokalnym budowaniu uruchom python scripts/native-branding.py android (lub ios na Macu) po poleceniu add. Przed scaleniem do main należy zaktualizować lockfile; na gałęzi mobilnej wykonaj npm run android:deps przed kompilacją WWW lub natywną. 
+Skrypt scripts/native-branding.py generuje własny niebieski kalendarz w natywnych zasobach po utworzeniu projektu. To wstępna ikona, bez nowego splash screena. Przy lokalnym budowaniu uruchom python scripts/native-branding.py android (lub ios na Macu) po poleceniu add. Na gałęzi mobilnej wykonaj npm ci przed kompilacją WWW lub natywną. 
 
 ## Dystrybucja i sprawdzanie aktualizacji Android
 
@@ -120,4 +119,4 @@ Raport z CI wykazał pakiet tar 7.5.24, zależność pośrednią @capacitor/cli 
 
 ## Dalsza aktualizacja narzędzi kompilacji
 
-Po zmianie Capacitor na 8.7.1 wszystkie trzy kompilacje przeszły, a audyt zależności produkcyjnych nie zgłosił podatności. Pełny audyt nadal wykazał cztery pakiety wysokiego ryzyka: vite 8.1.3, postcss 8.5.16, nanoid 3.3.15 oraz source-map-js 1.2.1. Skrypt instalacji przypina teraz Vite 8.3.7 (z Rolldown ~1.2.18 i PostCSS ^8.5.32) i aktualizuje trzy zależności pośrednie w zgodnych zakresach wersji. Nie wymusza niekompatybilnych wersji przez overrides ani nie używa npm audit fix --force. Android CI eksportuje tymczasowo publiczny manifest i lockfile do logu w ponumerowanych fragmentach wraz z sumą SHA-256, żeby następnie zapisać dokładnie rozwiązany zestaw w repozytorium i przejść na npm ci bez instalacji zmieniającej lockfile. Eksport odmówi działania dla źródeł innych niż publiczny rejestr npm. Publikacja nadal wymaga pełnego czystego audytu oraz konfiguracji właściciela.
+Po aktualizacji Capacitor i Vite audyt obu drzew zależności wykazał zero znanych podatności. Zatwierdzono dokładny lockfile wygenerowany w CI, zweryfikowany sumą SHA-256 z raportu. Kolejne kompilacje używają wyłącznie npm ci; tymczasowy eksport lockfile został usunięty. Publikacja nadal wymaga pozytywnego aktualnego audytu i konfiguracji podpisu.
