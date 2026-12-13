@@ -11,3 +11,8 @@ vite.config.js
 vite.config.d.ts
 
 backup-przed-aktualizacja-*/
+
+# Generated Capacitor Android project (prototype; no custom native sources yet).
+/android/
+*.jks
+*.keystore

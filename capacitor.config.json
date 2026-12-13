@@ -1,0 +1,21 @@
+{
+  "appId": "pl.marixmyrthan.harmonogramspotkan",
+  "appName": "Harmonogram spotkań",
+  "webDir": "dist",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "style": "DEFAULT",
+      "hidden": false
+    }
+  }
+}

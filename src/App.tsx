@@ -524,7 +524,8 @@ export default function App() {
     if (!session) return
 
     const isLocal = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
-    if (isLocal) return
+    // Capacitor serves packaged assets on localhost, even in production.
+    if (isLocal && import.meta.env.MODE !== 'android') return
 
     const clientInfoPromise = detectClientInfo()
 

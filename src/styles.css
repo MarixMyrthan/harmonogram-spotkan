@@ -765,3 +765,14 @@ input:disabled, textarea:disabled { background: #f2f3f6; color: #9aa2b1; }
   .admin-cleanup-controls { align-items: stretch; flex-direction: column; }
   .admin-cleanup-controls .secondary-button { align-self: flex-start; }
 }
+
+/* Android WebView: use the visible viewport when the keyboard opens. */
+@supports (height: 100dvh) {
+  html[data-platform='android'] body,
+  html[data-platform='android'] .center-page,
+  html[data-platform='android'] .auth-page,
+  html[data-platform='android'] .app-layout { min-height: 100dvh; }
+  html[data-platform='android'] .chat-panel { height: 100dvh; }
+  html[data-platform='android'] .dialog { max-height: min(90dvh, 820px); }
+  html[data-platform='android'] .secret-panel { max-height: min(92dvh, 860px); }
+}
