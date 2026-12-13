@@ -1,4 +1,4 @@
-import { fromDateKey, toDateKey } from './date'
+import { fromDateKey, toDateKey } from './date.ts'
 
 const title = 'Harmonogram spotkań'
 const appDomain = 'pl.marixmyrthan.harmonogramspotkan'
