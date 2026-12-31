@@ -1,3 +1,4 @@
+import { NATIVE_RESUME_EVENT } from '../lib/nativeLifecycle'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Save } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -32,10 +33,14 @@ export function useScheduleSettings() {
     refresh()
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('focus', refresh)
+    window.addEventListener(NATIVE_RESUME_EVENT, refresh)
+    window.addEventListener('pageshow', refresh)
     return () => {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('focus', refresh)
+      window.removeEventListener(NATIVE_RESUME_EVENT, refresh)
+      window.removeEventListener('pageshow', refresh)
     }
   }, [])
 
@@ -72,7 +77,7 @@ export function useScheduleSettings() {
 
   const days = settings?.days_ahead
   const range = useMemo(() => days === undefined ? null : workRange(today, days), [today, days])
-  return useMemo(() => ({range, settings, failed, reload, save}), [range, settings, failed, reload, save])
+  return useMemo(() => ({today, range, settings, failed, reload, save}), [today, range, settings, failed, reload, save])
 }
 
 export const ScheduleSettingsContext = createContext<ReturnType<typeof useScheduleSettings> | null>(null)

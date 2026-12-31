@@ -118,7 +118,7 @@ export function DayDialog({
           <button
             className={`day-retention-toggle${protectedFromCleanup ? ' enabled' : ''}`}
             type="button"
-            disabled={protectionBusy}
+            disabled={busy || protectionBusy}
             onClick={() => onToggleProtection(!protectedFromCleanup)}
             aria-pressed={protectedFromCleanup}
           >
@@ -131,7 +131,7 @@ export function DayDialog({
         )}
 
         <form className="own-availability" onSubmit={submit}>
-          <fieldset className="status-fieldset">
+          <fieldset className="status-fieldset" disabled={busy}>
             <legend>Twoja odpowiedź</legend>
             <div className="status-options">
               <label className={`status-option${status === 'available' ? ' selected' : ''}`}>
@@ -159,7 +159,7 @@ export function DayDialog({
               onChange={event => { edited.current = true; setNote(event.target.value.slice(0, 200)) }}
               placeholder="np. po 18:00, muszę jeszcze potwierdzić…"
               rows={3}
-              disabled={!status}
+              disabled={!status || busy}
             />
             <small className="character-count">{note.length}/200</small>
           </label>
@@ -171,7 +171,7 @@ export function DayDialog({
               onChange={event => { edited.current = true; setPlace(event.target.value.slice(0, 120)) }}
               placeholder="np. Wrocław, Rynek albo okolice centrum"
               maxLength={120}
-              disabled={!status}
+              disabled={!status || busy}
             />
             <small className="character-count">{place.length}/120</small>
           </label>
