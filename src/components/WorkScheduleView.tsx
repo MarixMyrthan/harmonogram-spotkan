@@ -3,7 +3,7 @@ import { CalendarDays, Clock3, ChevronRight } from 'lucide-react'
 import type { Availability, Profile } from '../types'
 import { longDateLabel } from '../lib/date'
 import {
-  findWorkSuggestions, formatWindow, formatWindows, isWorkSchedule, personWorkDay,
+  findWorkSuggestions, formatWindows, isWorkSchedule, personalWorkLabel, personWorkDay,
   polishHoliday, warsawNow, workProjection, type PersonWorkDay,
 } from '../lib/workSchedule'
 import { WorkDayException } from './WorkScheduleEditor'
@@ -52,12 +52,6 @@ export function WorkSuggestions({profiles, availability, onSelectDay}: {
   )
 }
 
-export function personalWorkLabel(day: PersonWorkDay): string {
-  if (day.work.length) return day.work.map(w => `${w.kind === 'duty' ? 'D ' : ''}${formatWindow(w)}`).join(', ')
-  if (day.blocked.length) return 'Bufor'
-  return day.source === 'leave' ? 'Urlop' : 'Wolne'
-}
-
 function sourceLabel(day: PersonWorkDay): string {
   switch (day.source) {
     case 'holiday': return 'Święto wolne wg grafiku'
@@ -101,7 +95,7 @@ export function WorkDayDetails({day, profiles, availability, currentUserId, onPr
                 <strong>{profile.display_name}{profile.id === currentUserId ? ' (Ty)' : ''}</strong>
                 {individual ? <>
                   <small>{sourceLabel(individual)}</small>
-                  <span>{individual.work.length ? individual.work.map(w => `${w.kind === 'duty' ? 'Dyżur' : 'Praca'} ${formatWindow(w)}`).join(', ') : 'Brak zmiany w tym dniu'}</span>
+                  <span>{personalWorkLabel(individual, 'details')}</span>
                   <small><Clock3 size={13}/> Poza pracą i buforami: {formatWindows(individual.free)}</small>
                 </> : <small>Brak grafiku na ten dzień</small>}
               </div>

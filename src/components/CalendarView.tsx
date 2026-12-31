@@ -1,5 +1,4 @@
-import { personalWorkLabel } from './WorkScheduleView'
-import { personWorkDay, polishHoliday, workProjection, formatWindow, formatWindows } from '../lib/workSchedule'
+import { personalWorkLabel, personWorkDay, polishHoliday, workProjection, formatWindow, formatWindows } from '../lib/workSchedule'
 import { useMemo } from 'react'
 import { Check, CircleHelp, Mail, Pin, UsersRound, X } from 'lucide-react'
 import type { Availability, Profile } from '../types'
@@ -82,6 +81,7 @@ export function CalendarView({
           const protectedFromCleanup = protectedDaySet.has(key)
           const holiday = polishHoliday(key)
           const ownWork = personWorkDay(profileById.get(currentUserId)?.work_schedule, key)
+          const ownLabel = ownWork && personalWorkLabel(ownWork)
           const projection = workProjection(profiles, entries, key)
           const projectionLabel = projection.kind === 'full' ? 'Cały dzień wolny wg grafiku'
             : projection.kind === 'partial' ? 'Wspólne okno: ' + formatWindows(projection.meetingWindows) : null
@@ -92,7 +92,7 @@ export function CalendarView({
               className={`calendar-day${statusClass}${ownEntry ? ' own' : ''}${key === today ? ' today' : ''}${protectedFromCleanup ? ' cleanup-protected' : ''}`}
               key={key}
               onClick={() => onSelectDay(key)}
-              aria-label={`${key}: ${getDayDescription(entries, profiles.length)}${protectedFromCleanup ? ', chroniony przed automatycznym usunięciem' : ''}${holiday ? ', święto: ' + holiday : ''}${ownWork ? ', Twój grafik: ' + personalWorkLabel(ownWork) : ''}${projectionLabel ? ', ' + projectionLabel : ''}`}
+              aria-label={`${key}: ${getDayDescription(entries, profiles.length)}${protectedFromCleanup ? ', chroniony przed automatycznym usunięciem' : ''}${holiday ? ', święto: ' + holiday : ''}${ownLabel ? ', Twój grafik: ' + ownLabel : ''}${projectionLabel ? ', ' + projectionLabel : ''}`}
             >
               <span className="day-number">{date.getDate()}</span>
               {ownEntry && (
@@ -107,9 +107,9 @@ export function CalendarView({
                   <Pin size={13} />
                 </span>
               )}
-              {(holiday || ownWork || projectionLabel) && <div className="work-cell-info">
+              {(holiday || ownLabel || projectionLabel) && <div className="work-cell-info">
                 {holiday && <span className="work-holiday-mark" title={holiday}>Święto</span>}
-                {ownWork && <span className="work-own-mark" title={'Twój grafik: ' + personalWorkLabel(ownWork)}>{personalWorkLabel(ownWork)}</span>}
+                {ownLabel && <span className="work-own-mark" title={'Twój grafik: ' + ownLabel}>{ownLabel}</span>}
                 {projectionLabel && <span className={`work-projection-mark ${projection.kind}`} title={projectionLabel}>{projection.kind === 'full' ? 'Cały dzień' : 'Wsp. ' + formatWindow(projection.meetingWindows[0]) + (projection.meetingWindows.length > 1 ? ' +' + (projection.meetingWindows.length - 1) : '')}</span>}
               </div>}
               <div className="day-summary">

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   addWorkDays, cycleIndex, easterSunday, findWorkSuggestions, formatWindow, isDateKey, isWorkSchedule,
-  newWorkSchedule, personWorkDay, polishHoliday, presetDays, scheduledDay, shiftFromTimes,
+  newWorkSchedule, personalWorkLabel, personWorkDay, polishHoliday, presetDays, scheduledDay, shiftFromTimes,
   warsawNow, workProjection,
 } from '../src/lib/workSchedule.ts'
 
@@ -26,6 +26,31 @@ test('8-day shift cycle repeats with nights continuing into the next date', () =
   assert.deepEqual(windows(personWorkDay(schedule, '2027-01-07').free), ['00:00–24:00'])
   assert.equal(cycleIndex(schedule, '2027-01-09'), 0)
   assert.equal(personWorkDay(schedule, '2026-12-31'), null)
+})
+
+test('consecutive nights display full shifts on their start dates while availability stays per date', () => {
+  for (const [from, to, label, until, gap] of [
+    [19, 7, '19:00–07:00', '07:00', '07:00–19:00'],
+    [23, 7, '23:00–07:00', '07:00', '07:00–23:00'],
+    [21.5, 6.25, '21:30–06:15', '06:15', '06:15–21:30'],
+  ]) {
+    const schedule = make([[shift(from,to)], [shift(from,to)], [], []], {startDay:'2027-01-31'})
+    const first = personWorkDay(schedule, '2027-01-31')
+    const second = personWorkDay(schedule, '2027-02-01')
+    const morning = personWorkDay(schedule, '2027-02-02')
+    assert.equal(personalWorkLabel(first), label)
+    assert.equal(personalWorkLabel(second), label)
+    assert.equal(personalWorkLabel(second, 'details'), `Nocka z wczoraj do ${until}, Praca ${label}`)
+    assert.equal(personalWorkLabel(morning), `Po nocce do ${until}`)
+    assert.equal(personalWorkLabel(personWorkDay(schedule, '2027-02-03')), 'Wolne')
+    assert.deepEqual(windows(second.free), [gap])
+    assert.deepEqual(windows(morning.free), [`${until}–24:00`])
+  }
+})
+
+test('a shift starting at midnight is not a continuation of a night shift', () => {
+  assert.equal(personalWorkLabel(personWorkDay(make([[shift(0,7)]]), start)), '00:00–07:00')
+  assert.equal(personalWorkLabel(personWorkDay(make([[shift(19,0)],[]]), start)), '19:00–24:00')
 })
 
 test('21-day rotations and 7-day weekday schedules use the full cycle', () => {
@@ -58,6 +83,8 @@ test('buffers account for previous two dates, following date, and overnight rest
 test('24h duty with non-midnight start crosses dates and never counts a full free day', () => {
   const schedule = make([[shift(7,7,'duty')],[],[]])
   assert.equal(schedule.days[0][0].duration,1440)
+  assert.equal(personalWorkLabel(personWorkDay(schedule,start)), 'D 07:00–07:00 (24 h)')
+  assert.equal(personalWorkLabel(personWorkDay(schedule,'2027-01-02')), 'Dyżur z wczoraj do 07:00')
   assert.deepEqual(windows(personWorkDay(schedule,start).work), ['07:00–24:00'])
   assert.deepEqual(windows(personWorkDay(schedule,'2027-01-02').work), ['00:00–07:00'])
   assert.deepEqual(windows(personWorkDay(schedule,'2027-01-03').free), ['00:00–24:00'])
