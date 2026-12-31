@@ -1,3 +1,5 @@
+import { ScheduleSettingsContext, useScheduleSettings } from './components/ScheduleRange'
+import { fetchUpcomingAvailability } from './lib/upcomingAvailability'
 import { BACKEND_RECOVERED_EVENT } from './lib/backendHealth'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -92,6 +94,9 @@ export default function App() {
   const [secretVideoActive, setSecretVideoActive] = useState(false)
   const [praiseActive, setPraiseActive] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
+  const scheduleSettings = useScheduleSettings()
+  const reloadSchedule = scheduleSettings.reload
+  const upcomingRequest = useRef(0)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [protectionBusy, setProtectionBusy] = useState(false)
@@ -394,17 +399,10 @@ export default function App() {
 
   const loadUpcomingAvailability = useCallback(async () => {
     if (!session) return
-    const today = new Date()
-    const { data, error: queryError } = await supabase
-      .from('availability')
-      .select('*')
-      .gte('day', toDateKey(today))
-      .order('day')
-
-    if (queryError) throw queryError
-    setUpcomingAvailability((data || []) as Availability[])
+    const request = ++upcomingRequest.current
+    const rows = await fetchUpcomingAvailability()
+    if (request === upcomingRequest.current) setUpcomingAvailability(rows)
   }, [session])
-
 
   const loadIdeas = useCallback(async () => {
     if (!session) return
@@ -455,13 +453,13 @@ export default function App() {
     setLoading(true)
     setError(null)
     try {
-      await Promise.all([loadProfiles(), loadAvailability(), loadUpcomingAvailability(), loadIdeas()])
+      await Promise.all([loadProfiles(), loadAvailability(), loadUpcomingAvailability(), loadIdeas(), reloadSchedule()])
     } catch {
       setError('Nie udało się pobrać danych. Konto mogło zostać zablokowane albo sesja wygasła.')
     } finally {
       setLoading(false)
     }
-  }, [loadAvailability, loadIdeas, loadProfiles, loadUpcomingAvailability, session])
+  }, [loadAvailability, loadIdeas, loadProfiles, loadUpcomingAvailability, reloadSchedule, session])
 
   useEffect(() => {
     void loadAll()
@@ -474,13 +472,14 @@ export default function App() {
     if (!session) return
     const channel = supabase
       .channel('meeting-calendar-live')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'work_schedule_settings' }, () => void reloadSchedule())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'availability' }, () => {
         void Promise.all([loadAvailability(), loadUpcomingAvailability()])
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => void loadProfiles())
       .subscribe()
     return () => { void supabase.removeChannel(channel) }
-  }, [loadAvailability, loadProfiles, loadUpcomingAvailability, session])
+  }, [loadAvailability, loadProfiles, loadUpcomingAvailability, reloadSchedule, session])
 
 
   useEffect(() => {
@@ -639,6 +638,7 @@ export default function App() {
   if (!loading && !error && profiles.length === 0) return <AccessDenied />
 
   return (
+    <ScheduleSettingsContext.Provider value={scheduleSettings}>
     <div className={`app-layout${currentProfile?.colorblind_mode ? ' colorblind-mode' : ''}`}>
       <header className="topbar">
         <div className="brand-and-chat">
@@ -840,6 +840,6 @@ export default function App() {
         </aside>
       )}
     </div>
+    </ScheduleSettingsContext.Provider>
   )
 }
-

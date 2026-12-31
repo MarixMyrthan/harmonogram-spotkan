@@ -1,9 +1,10 @@
+import { rangeDateLabel, useScheduleRange } from './ScheduleRange'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, Clock3, ChevronRight } from 'lucide-react'
 import type { Availability, Profile } from '../types'
 import { longDateLabel } from '../lib/date'
 import {
-  findWorkSuggestions, formatWindows, isWorkSchedule, personalWorkLabel, personWorkDay,
+  findWorkSuggestions, remainingMeetingWindows, formatWindows, isWorkSchedule, personalWorkLabel, personWorkDay,
   polishHoliday, warsawNow, workProjection, type PersonWorkDay,
 } from '../lib/workSchedule'
 import { WorkDayException } from './WorkScheduleEditor'
@@ -11,6 +12,7 @@ import { WorkDayException } from './WorkScheduleEditor'
 export function WorkSuggestions({profiles, availability, onSelectDay}: {
   profiles: Profile[]; availability: Availability[]; onSelectDay: (day: string) => void
 }) {
+  const {range, failed, reload} = useScheduleRange()
   const count = profiles.filter(p => isWorkSchedule(p.work_schedule)).length
   const [now, setNow] = useState(warsawNow)
   const allConfigured = profiles.length > 0 && count === profiles.length
@@ -23,15 +25,27 @@ export function WorkSuggestions({profiles, availability, onSelectDay}: {
     window.addEventListener('focus', refresh)
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh) }
   }, [allConfigured])
-  const suggestions = useMemo(() => findWorkSuggestions(profiles, availability, now), [profiles, availability, now])
+  // Only today's time changes between ticks. Search future dates once per data or range change.
+  const upcoming = useMemo(() => range ? findWorkSuggestions(profiles, availability,
+    {day: range.today, minute: 0}, 5, range.horizon) : [], [profiles, availability, range])
+  const suggestions = useMemo(() => {
+    if (!range) return []
+    const minute = now.day === range.today ? now.minute : warsawNow().minute
+    return upcoming.flatMap(s => {
+      if (s.day !== range.today) return [s]
+      const windows = remainingMeetingWindows(s.windows, minute)
+      return windows.length ? [{...s, windows}] : []
+    }).slice(0, 4)
+  }, [upcoming, now, range])
   if (!profiles.length || profiles.every(p => p.work_schedule === undefined)) return null
   return (
     <section className="work-suggestions" aria-labelledby="work-suggestions-title">
       <h2 id="work-suggestions-title"><CalendarDays size={17}/> Propozycje wg grafiku pracy</h2>
-      {count < profiles.length ? (
+      {failed && <p className="work-hint" role="status">Nie udało się odświeżyć zakresu grafiku. <button type="button" className="text-button" onClick={() => void reload()}>Spróbuj ponownie</button></p>}
+      {!range ? null : count < profiles.length ? (
         <p className="work-hint">Grafik ustawiony: {count}/{profiles.length} osób. Każdy może dodać swój w profilu.</p>
       ) : suggestions.length === 0 ? (
-        <p className="work-hint">Brak wspólnego okna w najbliższych 90 dniach według aktualnych grafików i odpowiedzi.</p>
+        <p className="work-hint">Według grafików i odpowiedzi nie ma wspólnego terminu do {rangeDateLabel(range.throughDay)} włącznie.</p>
       ) : (
         <>
           <div className="work-suggestion-list">
@@ -65,7 +79,11 @@ function sourceLabel(day: PersonWorkDay): string {
 export function WorkDayDetails({day, profiles, availability, currentUserId, onProfileUpdated}: {
   day: string; profiles: Profile[]; availability: Availability[]; currentUserId: string; onProfileUpdated: () => Promise<void>
 }) {
+  const {range} = useScheduleRange()
   const holiday = polishHoliday(day)
+  if (!range || day > range.throughDay) {
+    return holiday ? <div className="work-holiday-detail">{holiday} • święto ustawowe</div> : null
+  }
   const own = profiles.find(p => p.id === currentUserId)
   const ready = profiles.some(p => p.work_schedule !== undefined)
   if (!ready && !holiday) return null
