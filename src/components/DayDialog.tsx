@@ -1,3 +1,4 @@
+import { WorkDayDetails } from './WorkScheduleView'
 import { useNativeOnline } from '../lib/nativeOnline'
 import { DayCalendarExport } from './DayCalendarExport'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
@@ -16,6 +17,7 @@ interface DayDialogProps {
   isAdmin: boolean
   protectedFromCleanup: boolean
   protectionBusy: boolean
+  onProfileUpdated: () => Promise<void>
   onClose: () => void
   onSave: (status: AvailabilityStatus | null, note: string, place: string) => Promise<void>
   onToggleProtection: (protectedFromCleanup: boolean) => void
@@ -37,6 +39,7 @@ export function DayDialog({
   isAdmin,
   protectedFromCleanup,
   protectionBusy,
+  onProfileUpdated,
   onClose,
   onSave,
   onToggleProtection,
@@ -108,6 +111,8 @@ export function DayDialog({
             Nie odpowiedzieli: {missingPeople.map((profile) => profile.display_name).join(', ')}
           </p>
         )}
+
+        <WorkDayDetails day={day} profiles={profiles} availability={availability} currentUserId={currentUserId} onProfileUpdated={onProfileUpdated} />
 
         {isAdmin && (
           <button
@@ -190,3 +195,4 @@ export function DayDialog({
     </div>
   )
 }
+

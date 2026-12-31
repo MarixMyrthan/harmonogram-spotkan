@@ -646,8 +646,11 @@ function AccountCalendar({ userId }: { userId: string }) {
   )
 
   const selectedAvailability = useMemo(
-    () => availability.filter((entry) => entry.day === selectedDay),
-    [availability, selectedDay],
+    () => {
+      const currentMonth = selectedDay && selectedDay >= toDateKey(startOfMonth(month)) && selectedDay <= toDateKey(endOfMonth(month))
+      return (currentMonth ? availability : upcomingAvailability).filter(entry => entry.day === selectedDay)
+    },
+    [availability, upcomingAvailability, month, selectedDay],
   )
 
   const saveDay = async (status: AvailabilityStatus | null, note: string, place: string) => {
@@ -655,7 +658,7 @@ function AccountCalendar({ userId }: { userId: string }) {
     setDaySaveError(null)
     setSaving(true)
     setError(null)
-    const existing = availability.find((entry) => entry.day === selectedDay && entry.user_id === userId)
+    const existing = selectedAvailability.find((entry) => entry.day === selectedDay && entry.user_id === userId)
 
     try {
     const result = status
@@ -799,6 +802,7 @@ function AccountCalendar({ userId }: { userId: string }) {
             availability={upcomingAvailability}
             ideas={meetingIdeas}
             votes={ideaVotes}
+            onSelectDay={day => { setDaySaveError(null); setSelectedDay(day) }}
           />
           <button className="secondary-button" type="button" onClick={() => void loadAll()} disabled={loading}>
             <RefreshCw size={17} className={loading ? 'spin' : ''} /> Odśwież
@@ -832,6 +836,8 @@ function AccountCalendar({ userId }: { userId: string }) {
             <span><i className="legend-dot everyone-dot" /> Wszystkim pasuje</span>
             <span><i className="legend-dot unsure-dot" /> Ktoś jeszcze nie wie</span>
             <span><i className="legend-dot unavailable-dot" /> Komuś nie pasuje</span>
+            <span><i className="legend-dot work-full-dot" /> Cały dzień wolny wg grafiku</span>
+            <span><i className="legend-dot work-partial-dot" /> Wspólne wolne godziny wg grafiku</span>
           </div>
         </section>
       </main>
@@ -848,6 +854,7 @@ function AccountCalendar({ userId }: { userId: string }) {
           isAdmin={isAdmin}
           protectedFromCleanup={protectedDays.includes(selectedDay)}
           protectionBusy={protectionBusy}
+          onProfileUpdated={loadProfiles}
           onClose={() => setSelectedDay(null)}
           onSave={saveDay}
           onToggleProtection={(protectedFromCleanup) => void toggleDayProtection(selectedDay, protectedFromCleanup)}
@@ -960,3 +967,4 @@ function AccountCalendar({ userId }: { userId: string }) {
     </div>
   )
 }
+

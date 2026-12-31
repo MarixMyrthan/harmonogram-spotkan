@@ -1,3 +1,4 @@
+import { WorkScheduleSettings } from './WorkScheduleEditor'
 import { FormEvent, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Camera, Check, ChevronDown, Copy, ImageUp, KeyRound, Save, Trash2, UserRound, X } from 'lucide-react'
 import { Avatar } from './Avatar'
@@ -192,6 +193,8 @@ export function ProfileDialog({ profile, onClose, onProfileUpdated, mobileSettin
           </button>
         </div>
 
+        <WorkScheduleSettings profile={profile} onProfileUpdated={onProfileUpdated} />
+
         <section className="settings-section avatar-settings">
           <h3><Camera size={18} /> Avatar</h3>
           <div className="avatar-current-row">
@@ -269,3 +272,4 @@ export function ProfileDialog({ profile, onClose, onProfileUpdated, mobileSettin
     </div>
   )
 }
+

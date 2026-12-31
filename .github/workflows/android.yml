@@ -53,7 +53,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Run calendar regression tests
-        run: npm run test:mobile
+        run: npm run test:mobile && node --test tests/work-schedule.test.mjs
       - name: Build packaged web interface
         run: npm run android:build
       - name: Setup Android SDK and command-line tools
@@ -189,3 +189,4 @@ jobs:
           gh release create "$tag" "Harmonogram-Spotkan.apk" SHA256SUMS.txt BUILD-INFO.json \
             --target "$GITHUB_SHA" --title "Android $version" \
             --notes "Podpisana wersja Android $version. Zainstaluj APK, aby zaktualizować aplikację." --latest
+
