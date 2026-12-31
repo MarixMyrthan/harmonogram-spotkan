@@ -1,4 +1,4 @@
-import { WorkDayDetails } from './WorkScheduleView'
+import { OwnWorkShift, WorkDayDetails } from './WorkScheduleView'
 import { useNativeOnline } from '../lib/nativeOnline'
 import { DayCalendarExport } from './DayCalendarExport'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
@@ -80,6 +80,7 @@ export function DayDialog({
         </button>
         <p className="eyebrow">Odpowiedzi grupy</p>
         <h2 id="day-dialog-title">{longDateLabel(day)}</h2>
+        <OwnWorkShift day={day} profile={profileMap.get(currentUserId)} />
 
         <div className="people-list">
           {answeredPeople.length === 0 ? (

@@ -72,7 +72,8 @@ Domyślnie kalendarz pokazuje zmiany do 365 dni naprzód włącznie.
 
 Każdy uczestnik ustawia cykl w swoim profilu. Dla każdego dnia wybiera „Dniówka”, „Popołudniówka” lub „Nocka”
 i wpisuje początek oraz koniec zmiany. „Wolne” nie wymaga godzin. Nocka pojawia się tylko w dniu rozpoczęcia.
-Kalendarz pokazuje własną zmianę, a w szczegółach dnia można rozwinąć zmiany uczestników grupy.
+W kalendarzu D oznacza dniówkę, P popołudniówkę, N nockę, a W wolne.
+Po otwarciu dnia pod datą widać własną zmianę z godzinami w nawiasie. Zmiany pozostałych uczestników można rozwinąć.
 Terminy spotkań nadal wynikają z ręcznych odpowiedzi. Grafik jest wyłącznie informacyjny.
 
 Wolne w święta jest opcjonalne. Wyjątki mają pierwszeństwo i nie przesuwają cyklu.

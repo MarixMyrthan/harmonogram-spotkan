@@ -200,13 +200,28 @@ export function formatMinute(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
 }
 
+function shiftName(shift: WorkShift): string {
+  return shift.kind === 'duty' ? 'Dyżur' : shiftNames[shiftTypeOf(shift)]
+}
+
 export function shiftLabel(shift: WorkShift): string {
-  const name = shift.kind === 'duty' ? 'Dyżur' : shiftNames[shiftTypeOf(shift)]
-  return `${name} (${formatMinute(shift.start)}–${formatMinute(shiftEnd(shift))})`
+  return `${shiftName(shift)} (${formatMinute(shift.start)}–${formatMinute(shiftEnd(shift))})`
 }
 
 export function personalWorkLabel(day: PersonWorkDay): string {
   // A night is shown in full on its starting date only.
   if (!day.shifts.length) return day.source === 'leave' ? 'Urlop' : 'Wolne'
   return day.shifts.map(shiftLabel).join(', ')
+}
+
+const shiftCodes = {day: 'D', afternoon: 'P', night: 'N'} as const
+
+// The month shows only the code. Give screen readers the name without the times.
+export function calendarWorkMark(day: PersonWorkDay) {
+  if (!day.shifts.length) return {code: 'W', name: personalWorkLabel(day)}
+  const codes = day.shifts.map(shift => shiftCodes[shiftTypeOf(shift)])
+  return {
+    code: [...new Set(codes)].join(' '),
+    name: day.shifts.map(shiftName).join(', '),
+  }
 }

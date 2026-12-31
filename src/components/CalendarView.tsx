@@ -1,5 +1,5 @@
 import { useScheduleRange } from './ScheduleRange'
-import { isWorkSchedule, personalWorkLabel, polishHoliday, scheduledDay } from '../lib/workSchedule'
+import { calendarWorkMark, isWorkSchedule, polishHoliday, scheduledDay } from '../lib/workSchedule'
 import { useMemo } from 'react'
 import { Check, CircleHelp, Mail, Pin, UsersRound, X } from 'lucide-react'
 import type { Availability, Profile } from '../types'
@@ -90,7 +90,7 @@ export function CalendarView({
           const protectedFromCleanup = protectedDaySet.has(key)
           const holiday = polishHoliday(key)
           const ownWork = ownSchedule && range && key <= range.throughDay ? scheduledDay(ownSchedule, key) : null
-          const ownLabel = ownWork && personalWorkLabel(ownWork)
+          const ownMark = ownWork && calendarWorkMark(ownWork)
 
           return (
             <button
@@ -98,7 +98,7 @@ export function CalendarView({
               className={`calendar-day${statusClass}${ownEntry ? ' own' : ''}${key === today ? ' today' : ''}${protectedFromCleanup ? ' cleanup-protected' : ''}`}
               key={key}
               onClick={() => onSelectDay(key)}
-              aria-label={`${key}: ${getDayDescription(entries, profiles.length)}${protectedFromCleanup ? ', chroniony przed automatycznym usunięciem' : ''}${holiday ? ', święto: ' + holiday : ''}${ownLabel ? ', Twój grafik: ' + ownLabel : ''}`}
+              aria-label={`${key}: ${getDayDescription(entries, profiles.length)}${protectedFromCleanup ? ', chroniony przed automatycznym usunięciem' : ''}${holiday ? ', święto: ' + holiday : ''}${ownMark ? ', Twój grafik: ' + ownMark.name : ''}`}
             >
               <span className="day-number">{date.getDate()}</span>
               {ownEntry && (
@@ -113,9 +113,9 @@ export function CalendarView({
                   <Pin size={13} />
                 </span>
               )}
-              {(holiday || ownLabel) && <div className="work-cell-info">
+              {(holiday || ownMark) && <div className="work-cell-info">
                 {holiday && <span className="work-holiday-mark" title={holiday}>Święto</span>}
-                {ownLabel && <span className="work-own-mark" title={'Twój grafik: ' + ownLabel}>{ownLabel}</span>}
+                {ownMark && <span className="work-own-mark">{ownMark.code}</span>}
               </div>}
               <div className="day-summary">
                 <span className="person-count"><UsersRound size={14} /> {entries.length}/{profiles.length}</span>
