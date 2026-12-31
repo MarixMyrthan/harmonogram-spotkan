@@ -28,7 +28,12 @@ export interface WorkSchedule {
   overrides: Record<string, WorkOverride>
 }
 export interface TimeWindow { start: number; end: number }
-export interface WorkWindow extends TimeWindow { kind: ShiftKind }
+// start/end are clipped to this date. Labels also need the shift's origin and actual end.
+export interface WorkWindow extends TimeWindow {
+  kind: ShiftKind
+  fromYesterday: boolean
+  shiftEnd: number
+}
 export interface PersonWorkDay {
   work: WorkWindow[]
   blocked: TimeWindow[]
@@ -203,7 +208,10 @@ export function personWorkDay(schedule: WorkSchedule | null | undefined, day: st
       const night = shift.start + shift.duration > DAY_MINUTES
       const after = night ? Math.max(schedule.after, schedule.nightAfter) : schedule.after
       const actual = clip(start, end)
-      if (actual) work.push({...actual, kind: shift.kind})
+      if (actual) work.push({
+        ...actual, kind: shift.kind, fromYesterday: offset < 0,
+        shiftEnd: night ? shiftEnd(shift) : actual.end,
+      })
       const unavailable = clip(start - schedule.before, end + after)
       if (unavailable) blocked.push(unavailable)
     }
@@ -268,4 +276,26 @@ export function formatWindow(window: TimeWindow): string {
 }
 export function formatWindows(windows: TimeWindow[]): string {
   return windows.length ? windows.map(formatWindow).join(', ') : 'brak'
+}
+
+export function personalWorkLabel(day: PersonWorkDay, view: 'calendar' | 'details' = 'calendar'): string {
+  const details = view === 'details'
+  if (!day.work.length) {
+    if (details) return 'Brak zmiany w tym dniu'
+    if (day.blocked.length) return 'Bufor'
+    return day.source === 'leave' ? 'Urlop' : 'Wolne'
+  }
+  // On consecutive nights the calendar shows only the shift that starts today.
+  const starts = day.work.filter(w => !w.fromYesterday)
+  const visible = details || !starts.length ? day.work : starts
+  return visible.map(w => {
+    const duty = w.kind === 'duty'
+    if (w.fromYesterday) {
+      const label = duty ? 'Dyżur z wczoraj' : details ? 'Nocka z wczoraj' : 'Po nocce'
+      return `${label} do ${formatMinute(w.end)}`
+    }
+    const prefix = details ? (duty ? 'Dyżur ' : 'Praca ') : (duty ? 'D ' : '')
+    const range = formatWindow({start: w.start, end: w.shiftEnd})
+    return prefix + range + (w.shiftEnd === w.start ? ' (24 h)' : '')
+  }).join(', ')
 }
