@@ -290,6 +290,8 @@ export function personalWorkLabel(day: PersonWorkDay, view: 'calendar' | 'detail
     // Night shifts are already labelled on their start date. Keep the separate duty reminder.
     const starts = day.work.filter(w => !w.fromYesterday)
     visible = starts.length ? starts : day.work.filter(w => w.kind === 'duty')
+    // This label describes the lack of a new shift. The previous night still blocks availability.
+    if (!visible.length) return day.source === 'leave' ? 'Urlop' : 'Wolne'
   }
   return visible.map(w => {
     const duty = w.kind === 'duty'
