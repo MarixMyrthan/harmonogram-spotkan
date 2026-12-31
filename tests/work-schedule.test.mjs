@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   addWorkDays, cycleIndex, easterSunday, findWorkSuggestions, formatWindow, isDateKey, isWorkSchedule,
   newWorkSchedule, personalWorkLabel, personWorkDay, polishHoliday, presetDays, scheduledDay, shiftFromTimes,
-  warsawNow, workProjection,
+  warsawNow, workProjection, workRange, isValidWorkRange,
 } from '../src/lib/workSchedule.ts'
 
 const start = '2027-01-01'
@@ -204,4 +204,48 @@ test('reject invalid data and invalid calendar dates', () => {
     {...base,overrides:{'2027-01-01':{kind:'modified',shifts:[]}}},
     {...base,holidaysOff:'yes'}, {...base,overrides:null},
   ]) assert.equal(isWorkSchedule(s),false)
+})
+
+test('work range accepts only whole numbers of days from 1 to 3650', () => {
+  for (const n of [1, 365, 3650]) assert.equal(isValidWorkRange(n), true)
+  for (const n of [0, -1, 1.5, 3651, NaN, Infinity, '365', true, null, undefined]) {
+    assert.equal(isValidWorkRange(n), false)
+  }
+})
+
+test('suggestions include the last visible day and never fall through to the next day after a veto', () => {
+  const now = {day: start, minute: 0}
+  for (const [range, days, last] of [
+    [workRange(start), 365, '2028-01-01'],
+    [workRange(start, 7), 7, '2027-01-08'],
+    [workRange(start, 730), 730, '2028-12-31'],
+  ]) {
+    assert.deepEqual(range, {today: start, daysAhead: days, throughDay: last, horizon: days + 1})
+    const group = [profile('a', make([[]])), profile('b', make([[]], {startDay: last}))]
+    assert.equal(workProjection(group, [], addWorkDays(last, 1)).kind, 'full')
+    const dates = findWorkSuggestions(group, [], now, 4, range.horizon)
+    assert.deepEqual(dates.map(s => s.day), [last])
+    assert.deepEqual(findWorkSuggestions(group, [row(last, 'a', 'unavailable')], now, 4, range.horizon), [])
+  }
+})
+
+test('the last visible day advances at Warsaw midnight after the spring clock change', () => {
+  const before = warsawNow(new Date('2027-03-28T21:59:59Z'))
+  const after = warsawNow(new Date('2027-03-28T22:00:00Z'))
+  const group = [profile('a', make([[]], {startDay: '2027-03-30'}))]
+  for (const [now, last, expected] of [[before, '2027-03-29', []], [after, '2027-03-30', ['2027-03-30']]]) {
+    const range = workRange(now.day, 1)
+    assert.equal(range.throughDay, last)
+    assert.deepEqual(findWorkSuggestions(group, [], now, 4, range.horizon).map(s => s.day), expected)
+  }
+})
+
+test('a shift at +366 still blocks preparation time on the visible day at +365', () => {
+  const range = workRange(start)
+  const schedule = make([[], [shift(0.5, 8)]], {startDay: range.throughDay, before: 120})
+  const group = [profile('a', schedule)]
+  const dates = findWorkSuggestions(group, [], {day: start, minute: 0}, 4, range.horizon)
+  assert.deepEqual(dates.map(s => s.day), ['2028-01-01'])
+  assert.equal(dates[0].kind, 'partial')
+  assert.deepEqual(dates[0].windows, [{start: 480, end: 1350}])
 })

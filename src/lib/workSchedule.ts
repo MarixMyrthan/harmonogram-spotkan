@@ -4,6 +4,8 @@ export const DAY_MINUTES = 1440
 export const MAX_CYCLE_DAYS = 366
 export const MAX_SHIFTS_PER_DAY = 4
 export const MAX_OVERRIDES = 1000
+export const DEFAULT_WORK_DAYS_AHEAD = 365
+export const MAX_WORK_DAYS_AHEAD = 3650
 export const MIN_MEETING_MINUTES = 120
 export const MEETING_START = 8 * 60
 
@@ -77,6 +79,16 @@ function object(value: unknown): value is Record<string, unknown> {
 function integer(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 }
+export function isValidWorkRange(value: unknown): value is number {
+  return integer(value, 1, MAX_WORK_DAYS_AHEAD)
+}
+
+// History is retained. The final future day is included in both views and suggestions.
+export function workRange(today: string, daysAhead = DEFAULT_WORK_DAYS_AHEAD) {
+  if (!isValidWorkRange(daysAhead)) throw new RangeError('Nieprawidłowy zakres grafiku')
+  return {today, daysAhead, throughDay: addWorkDays(today, daysAhead), horizon: daysAhead + 1}
+}
+
 function validShifts(value: unknown): value is WorkShift[] {
   return Array.isArray(value) && value.length <= MAX_SHIFTS_PER_DAY && value.every(
     shift => object(shift) && integer(shift.start, 0, DAY_MINUTES - 1) &&
@@ -193,7 +205,10 @@ function complement(blocked: TimeWindow[]): TimeWindow[] {
   return result
 }
 export function personWorkDay(schedule: WorkSchedule | null | undefined, day: string): PersonWorkDay | null {
-  if (!isWorkSchedule(schedule)) return null
+  return isWorkSchedule(schedule) ? projectPerson(schedule, day) : null
+}
+
+function projectPerson(schedule: WorkSchedule, day: string): PersonWorkDay | null {
   const own = scheduledDay(schedule, day)
   if (!own) return null
   const work: WorkWindow[] = []
@@ -228,7 +243,11 @@ export function workProjection(
   const known = profiles.map(p => personWorkDay(p.work_schedule, day)).filter((p): p is PersonWorkDay => p !== null)
   const ids = new Set(profiles.map(p => p.id))
   const hasVeto = availability.some(a => a.day === day && ids.has(a.user_id) && a.status === 'unavailable')
-  const complete = profiles.length > 0 && known.length === profiles.length
+  return projectGroup(known, profiles.length, hasVeto)
+}
+
+function projectGroup(known: PersonWorkDay[], size: number, hasVeto: boolean): WorkProjection {
+  const complete = size > 0 && known.length === size
   const commonFree = complete ? complement(known.flatMap(person => person.blocked)) : []
   const full = commonFree.length === 1 && commonFree[0].start === 0 && commonFree[0].end === DAY_MINUTES
   const meetingWindows = commonFree.map(w => ({start: Math.max(w.start, MEETING_START), end: w.end}))
@@ -248,21 +267,27 @@ export function warsawNow(now = new Date()): {day: string; minute: number} {
   const parts = Object.fromEntries(warsawClock.formatToParts(now).map(p => [p.type, p.value]))
   return {day: `${parts.year}-${parts.month}-${parts.day}`, minute: Number(parts.hour) * 60 + Number(parts.minute)}
 }
-export function findWorkSuggestions(profiles: Profile[], availability: Availability[], now = warsawNow(), limit = 4, horizon = 90): WorkSuggestion[] {
-  if (!profiles.length || profiles.some(p => !isWorkSchedule(p.work_schedule)) || limit <= 0) return []
-  const byDay = new Map<string, Availability[]>()
-  for (const entry of availability) {
-    const list = byDay.get(entry.day) || []
-    list.push(entry)
-    byDay.set(entry.day, list)
-  }
+export function remainingMeetingWindows(windows: TimeWindow[], minute: number): TimeWindow[] {
+  return windows.map(w => ({start: Math.max(w.start, minute), end: w.end}))
+    .filter(w => w.end - w.start >= MIN_MEETING_MINUTES)
+}
+
+export function findWorkSuggestions(profiles: Profile[], availability: Availability[], now = warsawNow(), limit = 4, horizon = DEFAULT_WORK_DAYS_AHEAD + 1): WorkSuggestion[] {
+  if (!profiles.length || limit <= 0) return []
+  // Validate each schedule once, even when a long search finds no common date.
+  const schedules = profiles.map(p => p.work_schedule).filter(isWorkSchedule)
+  if (schedules.length !== profiles.length) return []
+  const ids = new Set(profiles.map(p => p.id))
+  const vetoDays = new Set(availability.filter(a => a.status === 'unavailable' && ids.has(a.user_id)).map(a => a.day))
   const result: WorkSuggestion[] = []
-  for (let offset = 0; offset < horizon && result.length < limit; offset++) {
+  const firstOffset = Math.max(0, ...schedules.map(s => dayNumber(s.startDay) - dayNumber(now.day)))
+  for (let offset = firstOffset; offset < horizon && result.length < limit; offset++) {
     const day = addWorkDays(now.day, offset)
-    const projection = workProjection(profiles, byDay.get(day) || [], day)
+    if (vetoDays.has(day)) continue
+    const known = schedules.map(s => projectPerson(s, day)).filter((p): p is PersonWorkDay => p !== null)
+    const projection = projectGroup(known, profiles.length, false)
     if (!projection.kind) continue
-    const windows = projection.meetingWindows.map(w => ({start: offset === 0 ? Math.max(now.minute, w.start) : w.start, end: w.end}))
-      .filter(w => w.end - w.start >= MIN_MEETING_MINUTES)
+    const windows = offset === 0 ? remainingMeetingWindows(projection.meetingWindows, now.minute) : projection.meetingWindows
     if (!windows.length) continue
     result.push({day, kind: projection.kind, windows, remainingToday: offset === 0})
   }

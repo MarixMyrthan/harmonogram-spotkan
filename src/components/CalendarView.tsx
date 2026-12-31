@@ -1,3 +1,4 @@
+import { useScheduleRange } from './ScheduleRange'
 import { personalWorkLabel, personWorkDay, polishHoliday, workProjection, formatWindow, formatWindows } from '../lib/workSchedule'
 import { useMemo } from 'react'
 import { Check, CircleHelp, Mail, Pin, UsersRound, X } from 'lucide-react'
@@ -49,6 +50,7 @@ export function CalendarView({
   showProtectionMarks,
   onSelectDay,
 }: CalendarViewProps) {
+  const { range } = useScheduleRange()
   const cells = useMemo(() => buildMonthGrid(month), [month])
   const today = toDateKey(new Date())
   const protectedDaySet = useMemo(() => new Set(protectedDays), [protectedDays])
@@ -80,11 +82,12 @@ export function CalendarView({
           const hiddenCount = Math.max(0, entries.length - visibleEntries.length)
           const protectedFromCleanup = protectedDaySet.has(key)
           const holiday = polishHoliday(key)
-          const ownWork = personWorkDay(profileById.get(currentUserId)?.work_schedule, key)
+          const showWork = range && key <= range.throughDay
+          const ownWork = showWork ? personWorkDay(profileById.get(currentUserId)?.work_schedule, key) : null
           const ownLabel = ownWork && personalWorkLabel(ownWork)
-          const projection = workProjection(profiles, entries, key)
-          const projectionLabel = projection.kind === 'full' ? 'Cały dzień wolny wg grafiku'
-            : projection.kind === 'partial' ? 'Wspólne okno: ' + formatWindows(projection.meetingWindows) : null
+          const projection = showWork ? workProjection(profiles, entries, key) : null
+          const projectionLabel = projection?.kind === 'full' ? 'Cały dzień wolny wg grafiku'
+            : projection?.kind === 'partial' ? 'Wspólne okno: ' + formatWindows(projection.meetingWindows) : null
 
           return (
             <button
@@ -110,7 +113,7 @@ export function CalendarView({
               {(holiday || ownLabel || projectionLabel) && <div className="work-cell-info">
                 {holiday && <span className="work-holiday-mark" title={holiday}>Święto</span>}
                 {ownLabel && <span className="work-own-mark" title={'Twój grafik: ' + ownLabel}>{ownLabel}</span>}
-                {projectionLabel && <span className={`work-projection-mark ${projection.kind}`} title={projectionLabel}>{projection.kind === 'full' ? 'Cały dzień' : 'Wsp. ' + formatWindow(projection.meetingWindows[0]) + (projection.meetingWindows.length > 1 ? ' +' + (projection.meetingWindows.length - 1) : '')}</span>}
+                {projection && projectionLabel && <span className={`work-projection-mark ${projection.kind}`} title={projectionLabel}>{projection.kind === 'full' ? 'Cały dzień' : 'Wsp. ' + formatWindow(projection.meetingWindows[0]) + (projection.meetingWindows.length > 1 ? ' +' + (projection.meetingWindows.length - 1) : '')}</span>}
               </div>}
               <div className="day-summary">
                 <span className="person-count"><UsersRound size={14} /> {entries.length}/{profiles.length}</span>
@@ -149,4 +152,3 @@ export function CalendarView({
     </div>
   )
 }
-

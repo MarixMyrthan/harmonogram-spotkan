@@ -1,3 +1,4 @@
+import { ScheduleRangeEditor } from './ScheduleRange'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Accessibility,
@@ -321,6 +322,8 @@ export function AdminPanel({ currentUserId, onClose, onUsersChanged }: AdminPane
             </button>
           </div>
         )}
+
+        <ScheduleRangeEditor />
 
         <section className="admin-cleanup-section">
           <div>
