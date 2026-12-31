@@ -1,19 +1,24 @@
-import type { Availability, Profile } from '../types'
-
 export const DAY_MINUTES = 1440
 export const MAX_CYCLE_DAYS = 366
 export const MAX_SHIFTS_PER_DAY = 4
 export const MAX_OVERRIDES = 1000
 export const DEFAULT_WORK_DAYS_AHEAD = 365
 export const MAX_WORK_DAYS_AHEAD = 3650
-export const MIN_MEETING_MINUTES = 120
-export const MEETING_START = 8 * 60
 
-export type ShiftKind = 'work' | 'duty'
+// Keep the version 1 JSON shape for existing profiles and older clients.
+// Only legacy entries lack a user-selected shift type.
+export type ShiftType = 'day' | 'afternoon' | 'night'
+export const shiftNames = {
+  day: 'Dniówka',
+  afternoon: 'Popołudniówka',
+  night: 'Nocka',
+} as const
+
 export interface WorkShift {
   start: number
   duration: number
-  kind: ShiftKind
+  kind: 'work' | 'duty'
+  shiftType?: ShiftType
 }
 export interface WorkOverride {
   kind: 'free' | 'leave' | 'modified'
@@ -24,37 +29,17 @@ export interface WorkSchedule {
   startDay: string
   days: WorkShift[][]
   holidaysOff: boolean
+  // Required by the v1 validator. Kept for round trips only.
   before: number
   after: number
   nightAfter: number
   overrides: Record<string, WorkOverride>
 }
-export interface TimeWindow { start: number; end: number }
-// start/end are clipped to this date. Labels also need the shift's origin and actual end.
-export interface WorkWindow extends TimeWindow {
-  kind: ShiftKind
-  fromYesterday: boolean
-  shiftEnd: number
-}
+
 export interface PersonWorkDay {
-  work: WorkWindow[]
-  blocked: TimeWindow[]
-  free: TimeWindow[]
+  shifts: WorkShift[]
   source: 'cycle' | 'holiday' | WorkOverride['kind']
   cycleIndex: number
-}
-export interface WorkProjection {
-  knownCount: number
-  commonFree: TimeWindow[]
-  meetingWindows: TimeWindow[]
-  kind: 'full' | 'partial' | null
-  hasVeto: boolean
-}
-export interface WorkSuggestion {
-  day: string
-  kind: 'full' | 'partial'
-  windows: TimeWindow[]
-  remainingToday: boolean
 }
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
@@ -83,16 +68,17 @@ export function isValidWorkRange(value: unknown): value is number {
   return integer(value, 1, MAX_WORK_DAYS_AHEAD)
 }
 
-// History is retained. The final future day is included in both views and suggestions.
+// The last date is inclusive. Historical shifts stay visible.
 export function workRange(today: string, daysAhead = DEFAULT_WORK_DAYS_AHEAD) {
   if (!isValidWorkRange(daysAhead)) throw new RangeError('Nieprawidłowy zakres grafiku')
-  return {today, daysAhead, throughDay: addWorkDays(today, daysAhead), horizon: daysAhead + 1}
+  return {today, daysAhead, throughDay: addWorkDays(today, daysAhead)}
 }
 
 function validShifts(value: unknown): value is WorkShift[] {
   return Array.isArray(value) && value.length <= MAX_SHIFTS_PER_DAY && value.every(
     shift => object(shift) && integer(shift.start, 0, DAY_MINUTES - 1) &&
-      integer(shift.duration, 1, DAY_MINUTES) && (shift.kind === 'work' || shift.kind === 'duty'),
+      integer(shift.duration, 1, DAY_MINUTES) && (shift.kind === 'work' || shift.kind === 'duty') &&
+      (shift.shiftType === undefined || isShiftType(shift.shiftType)),
   )
 }
 export function isWorkSchedule(value: unknown): value is WorkSchedule {
@@ -114,19 +100,39 @@ export function newWorkSchedule(startDay: string): WorkSchedule {
     before: 0, after: 0, nightAfter: 0, holidaysOff: false, overrides: {},
   }
 }
-export function shiftFromTimes(start: number, end: number, kind: ShiftKind = 'work'): WorkShift {
-  return { start, duration: ((end - start + DAY_MINUTES) % DAY_MINUTES) || DAY_MINUTES, kind }
+
+export function isShiftType(value: unknown): value is ShiftType {
+  return value === 'day' || value === 'afternoon' || value === 'night'
+}
+
+// The old API stores start and duration. Convert only on input/output.
+export function shiftFromTimes(start: number, end: number, shiftType: ShiftType): WorkShift {
+  const duration = end > start ? end - start : DAY_MINUTES - start + end
+  return {start, duration, kind: 'work', shiftType}
 }
 export function shiftEnd(shift: WorkShift): number {
   return (shift.start + shift.duration) % DAY_MINUTES
 }
-export type WorkPreset = 'eight' | 'three' | 'week'
-export function presetDays(preset: WorkPreset): WorkShift[][] {
-  const shift = (start: number, end: number) => [shiftFromTimes(start * 60, end * 60)]
-  const repeat = (count: number, start: number, end: number) => Array.from({length: count}, () => shift(start, end))
-  if (preset === 'eight') return [...repeat(2, 7, 19), [], ...repeat(2, 19, 7), [], [], []]
-  if (preset === 'three') return [...repeat(5, 6, 14), [], [], ...repeat(5, 22, 6), [], [], ...repeat(5, 14, 22), [], []]
-  return [...repeat(5, 7, 15), [], []]
+
+export function shiftTypeOf(shift: WorkShift): ShiftType {
+  if (shift.shiftType) return shift.shiftType
+  // Older schedules only recorded times. Never relabel an explicit selection.
+  if (shift.start + shift.duration > DAY_MINUTES || shift.start >= 18 * 60 || shift.start < 4 * 60) return 'night'
+  return shift.start >= 12 * 60 ? 'afternoon' : 'day'
+}
+
+const initialHours: Record<ShiftType, [number, number]> = {
+  day: [7, 15], afternoon: [15, 23], night: [23, 7],
+}
+
+export function shiftForSelection(type: ShiftType, days: WorkShift[][]): WorkShift {
+  // Suggest this person's hours when the same shift appears again in the cycle.
+  for (const shifts of days) {
+    const match = shifts.find(s => s.kind === 'work' && shiftTypeOf(s) === type)
+    if (match) return {...match, shiftType: type}
+  }
+  const [start, end] = initialHours[type]
+  return shiftFromTimes(start * 60, end * 60, type)
 }
 
 // Gregorian Easter (Meeus/Jones/Butcher). Polish statutory named holidays:
@@ -171,91 +177,13 @@ export function cycleIndex(schedule: WorkSchedule, day: string): number | null {
   if (day < schedule.startDay || !isDateKey(day)) return null
   return (dayNumber(day) - dayNumber(schedule.startDay)) % schedule.days.length
 }
-export function scheduledDay(schedule: WorkSchedule, day: string): { shifts: WorkShift[]; source: PersonWorkDay['source']; cycleIndex: number } | null {
+export function scheduledDay(schedule: WorkSchedule, day: string): PersonWorkDay | null {
   const index = cycleIndex(schedule, day)
   if (index === null) return null
   const override = schedule.overrides[day]
   if (override) return {shifts: override.shifts, source: override.kind, cycleIndex: index}
   if (schedule.holidaysOff && polishHoliday(day)) return {shifts: [], source: 'holiday', cycleIndex: index}
   return {shifts: schedule.days[index], source: 'cycle', cycleIndex: index}
-}
-
-function clip(start: number, end: number): TimeWindow | null {
-  const window = {start: Math.max(0, start), end: Math.min(DAY_MINUTES, end)}
-  return window.end > window.start ? window : null
-}
-export function mergeWindows(windows: TimeWindow[]): TimeWindow[] {
-  const sorted = [...windows].sort((a,b) => a.start-b.start || a.end-b.end)
-  const result: TimeWindow[] = []
-  for (const window of sorted) {
-    const last = result.at(-1)
-    if (last && last.end >= window.start) last.end = Math.max(last.end, window.end)
-    else result.push({...window})
-  }
-  return result
-}
-function complement(blocked: TimeWindow[]): TimeWindow[] {
-  const result: TimeWindow[] = []
-  let current = 0
-  for (const window of mergeWindows(blocked)) {
-    if (window.start > current) result.push({start: current, end: window.start})
-    current = Math.max(current, window.end)
-  }
-  if (current < DAY_MINUTES) result.push({start: current, end: DAY_MINUTES})
-  return result
-}
-export function personWorkDay(schedule: WorkSchedule | null | undefined, day: string): PersonWorkDay | null {
-  return isWorkSchedule(schedule) ? projectPerson(schedule, day) : null
-}
-
-function projectPerson(schedule: WorkSchedule, day: string): PersonWorkDay | null {
-  const own = scheduledDay(schedule, day)
-  if (!own) return null
-  const work: WorkWindow[] = []
-  const blocked: TimeWindow[] = []
-  // Max shift and buffer are each 24 h; previous two starts and tomorrow's start can overlap today.
-  for (let offset = -2; offset <= 1; offset++) {
-    const origin = scheduledDay(schedule, addWorkDays(day, offset))
-    if (!origin) continue
-    for (const shift of origin.shifts) {
-      const start = offset * DAY_MINUTES + shift.start
-      const end = start + shift.duration
-      const night = shift.start + shift.duration > DAY_MINUTES
-      const after = night ? Math.max(schedule.after, schedule.nightAfter) : schedule.after
-      const actual = clip(start, end)
-      if (actual) work.push({
-        ...actual, kind: shift.kind, fromYesterday: offset < 0,
-        shiftEnd: night ? shiftEnd(shift) : actual.end,
-      })
-      const unavailable = clip(start - schedule.before, end + after)
-      if (unavailable) blocked.push(unavailable)
-    }
-  }
-  return {
-    work: work.sort((a,b) => a.start-b.start || a.end-b.end),
-    blocked: mergeWindows(blocked), free: complement(blocked),
-    source: own.source, cycleIndex: own.cycleIndex,
-  }
-}
-export function workProjection(
-  profiles: Profile[], availability: Availability[], day: string,
-): WorkProjection {
-  const known = profiles.map(p => personWorkDay(p.work_schedule, day)).filter((p): p is PersonWorkDay => p !== null)
-  const ids = new Set(profiles.map(p => p.id))
-  const hasVeto = availability.some(a => a.day === day && ids.has(a.user_id) && a.status === 'unavailable')
-  return projectGroup(known, profiles.length, hasVeto)
-}
-
-function projectGroup(known: PersonWorkDay[], size: number, hasVeto: boolean): WorkProjection {
-  const complete = size > 0 && known.length === size
-  const commonFree = complete ? complement(known.flatMap(person => person.blocked)) : []
-  const full = commonFree.length === 1 && commonFree[0].start === 0 && commonFree[0].end === DAY_MINUTES
-  const meetingWindows = commonFree.map(w => ({start: Math.max(w.start, MEETING_START), end: w.end}))
-    .filter(w => w.end - w.start >= MIN_MEETING_MINUTES)
-  return {
-    knownCount: known.length, commonFree, meetingWindows, hasVeto,
-    kind: hasVeto ? null : full ? 'full' : meetingWindows.length ? 'partial' : null,
-  }
 }
 
 // Work shifts are defined in Polish local civil time.
@@ -267,65 +195,18 @@ export function warsawNow(now = new Date()): {day: string; minute: number} {
   const parts = Object.fromEntries(warsawClock.formatToParts(now).map(p => [p.type, p.value]))
   return {day: `${parts.year}-${parts.month}-${parts.day}`, minute: Number(parts.hour) * 60 + Number(parts.minute)}
 }
-export function remainingMeetingWindows(windows: TimeWindow[], minute: number): TimeWindow[] {
-  return windows.map(w => ({start: Math.max(w.start, minute), end: w.end}))
-    .filter(w => w.end - w.start >= MIN_MEETING_MINUTES)
-}
 
-export function findWorkSuggestions(profiles: Profile[], availability: Availability[], now = warsawNow(), limit = 4, horizon = DEFAULT_WORK_DAYS_AHEAD + 1): WorkSuggestion[] {
-  if (!profiles.length || limit <= 0) return []
-  // Validate each schedule once, even when a long search finds no common date.
-  const schedules = profiles.map(p => p.work_schedule).filter(isWorkSchedule)
-  if (schedules.length !== profiles.length) return []
-  const ids = new Set(profiles.map(p => p.id))
-  const vetoDays = new Set(availability.filter(a => a.status === 'unavailable' && ids.has(a.user_id)).map(a => a.day))
-  const result: WorkSuggestion[] = []
-  const firstOffset = Math.max(0, ...schedules.map(s => dayNumber(s.startDay) - dayNumber(now.day)))
-  for (let offset = firstOffset; offset < horizon && result.length < limit; offset++) {
-    const day = addWorkDays(now.day, offset)
-    if (vetoDays.has(day)) continue
-    const known = schedules.map(s => projectPerson(s, day)).filter((p): p is PersonWorkDay => p !== null)
-    const projection = projectGroup(known, profiles.length, false)
-    if (!projection.kind) continue
-    const windows = offset === 0 ? remainingMeetingWindows(projection.meetingWindows, now.minute) : projection.meetingWindows
-    if (!windows.length) continue
-    result.push({day, kind: projection.kind, windows, remainingToday: offset === 0})
-  }
-  return result
-}
 export function formatMinute(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
 }
-export function formatWindow(window: TimeWindow): string {
-  return `${formatMinute(window.start)}–${formatMinute(window.end)}`
-}
-export function formatWindows(windows: TimeWindow[]): string {
-  return windows.length ? windows.map(formatWindow).join(', ') : 'brak'
+
+export function shiftLabel(shift: WorkShift): string {
+  const name = shift.kind === 'duty' ? 'Dyżur' : shiftNames[shiftTypeOf(shift)]
+  return `${name} (${formatMinute(shift.start)}–${formatMinute(shiftEnd(shift))})`
 }
 
-export function personalWorkLabel(day: PersonWorkDay, view: 'calendar' | 'details' = 'calendar'): string {
-  const details = view === 'details'
-  if (!day.work.length) {
-    if (details) return 'Brak zmiany w tym dniu'
-    if (day.blocked.length) return 'Bufor'
-    return day.source === 'leave' ? 'Urlop' : 'Wolne'
-  }
-  let visible = day.work
-  if (!details) {
-    // Night shifts are already labelled on their start date. Keep the separate duty reminder.
-    const starts = day.work.filter(w => !w.fromYesterday)
-    visible = starts.length ? starts : day.work.filter(w => w.kind === 'duty')
-    // This label describes the lack of a new shift. The previous night still blocks availability.
-    if (!visible.length) return day.source === 'leave' ? 'Urlop' : 'Wolne'
-  }
-  return visible.map(w => {
-    const duty = w.kind === 'duty'
-    if (w.fromYesterday) {
-      const label = duty ? 'Dyżur z wczoraj' : 'Nocka z wczoraj'
-      return `${label} do ${formatMinute(w.end)}`
-    }
-    const prefix = details ? (duty ? 'Dyżur ' : 'Praca ') : (duty ? 'D ' : '')
-    const range = formatWindow({start: w.start, end: w.shiftEnd})
-    return prefix + range + (w.shiftEnd === w.start ? ' (24 h)' : '')
-  }).join(', ')
+export function personalWorkLabel(day: PersonWorkDay): string {
+  // A night is shown in full on its starting date only.
+  if (!day.shifts.length) return day.source === 'leave' ? 'Urlop' : 'Wolne'
+  return day.shifts.map(shiftLabel).join(', ')
 }

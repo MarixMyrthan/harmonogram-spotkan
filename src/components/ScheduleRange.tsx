@@ -111,7 +111,7 @@ export function ScheduleRangeEditor() {
     <section className="admin-cleanup-section" aria-labelledby="schedule-range-title">
       <div>
         <h3 id="schedule-range-title"><CalendarDays size={18}/> Zasięg grafiku pracy</h3>
-        <p>Wspólny limit dla kalendarza i propozycji spotkań według grafiku. Przesuwa się codziennie o północy czasu polskiego.</p>
+        <p>Określa, na ile dni do przodu widać zmiany w kalendarzu. Zakres przesuwa się o północy czasu polskiego.</p>
       </div>
       {settings && range && (
         <form className="admin-cleanup-controls" onSubmit={event => {event.preventDefault(); void submit()}}>

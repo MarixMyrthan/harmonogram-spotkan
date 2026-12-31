@@ -105,7 +105,7 @@ export function DayDialog({
           </p>
         )}
 
-        <WorkDayDetails day={day} profiles={profiles} availability={availability} currentUserId={currentUserId} onProfileUpdated={onProfileUpdated} />
+        <WorkDayDetails day={day} profiles={profiles} currentUserId={currentUserId} onProfileUpdated={onProfileUpdated} />
 
         {isAdmin && (
           <button

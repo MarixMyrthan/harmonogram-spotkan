@@ -68,12 +68,16 @@ Przed pierwszym zapisem grafiku uruchom w Supabase SQL Editor
 Migracja dodaje opcjonalne pole profilu i walidację, nie zmienia odpowiedzi ani triggerów spotkań.
 Brak migracji nie blokuje istniejących funkcji.
 
-Każdy aktywny uczestnik ustawia własny grafik w profilu; zapis jest widoczny dla pozostałych aktywnych uczestników.
-Daty cyklu są lokalnymi datami kalendarzowymi, zmiana należy do dnia jej rozpoczęcia.
-Wyjątek zastępuje zmiany rozpoczynające się tego dnia, ale nie odwołuje zmiany rozpoczętej poprzedniego dnia.
-Bufory mają zakres 0–1440 minut; po zmianie przechodzącej przez północ stosowany jest większy z buforów po pracy i po nocce.
-Święta (stałe i ruchome, bez automatycznego oznaczania każdej niedzieli) bazują na [Dz.U. 2025 poz. 296](https://eli.gov.pl/eli/DU/2025/296/ogl).
-Automatyczne wolne w święta jest opcjonalne; wyjątek ma pierwszeństwo, cykl nadal biegnie.
-Podpowiedzi to wspólne wolne przedziały co najmniej 2 h między 08:00 i 24:00, tylko gdy wszyscy mają grafik
-i nikt nie odpowiedział „Nie da rady”. Całkowicie wolny dzień wymaga wolnego przez całe 24 h.
-Nie są to potwierdzenia spotkań, nie uruchamiają JACKPOT-u.
+Zasięg widoczności ustawia administrator po migracji `supabase/migrations/20261231031412_work_schedule_range.sql`.
+Domyślnie kalendarz pokazuje zmiany do 365 dni naprzód włącznie.
+
+Każdy uczestnik ustawia cykl w swoim profilu. Dla każdego dnia wybiera „Dniówka”, „Popołudniówka” lub „Nocka”
+i wpisuje początek oraz koniec zmiany. „Wolne” nie wymaga godzin. Nocka pojawia się tylko w dniu rozpoczęcia.
+Kalendarz pokazuje własną zmianę, a w szczegółach dnia można rozwinąć zmiany uczestników grupy.
+Terminy spotkań nadal wynikają z ręcznych odpowiedzi. Grafik jest wyłącznie informacyjny.
+
+Wolne w święta jest opcjonalne. Wyjątki mają pierwszeństwo i nie przesuwają cyklu.
+Święta stałe i ruchome bazują na [Dz.U. 2025 poz. 296](https://eli.gov.pl/eli/DU/2025/296/ogl).
+
+Dla zgodności z wcześniejszymi aplikacjami grafik zachowuje dotychczasowy format JSON.
+Nowe wpisy zawierają dodatkowe pole `shiftType`. Dla starszych zmian aplikacja dobiera nazwę na podstawie godzin.
