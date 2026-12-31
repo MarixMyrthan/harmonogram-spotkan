@@ -1,6 +1,5 @@
 import { OwnWorkShift, WorkDayDetails } from './WorkScheduleView'
 import { useNativeOnline } from '../lib/nativeOnline'
-import { DayCalendarExport } from './DayCalendarExport'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, CircleHelp, Clock3, MapPin, MessageSquareText, Pin, PinOff, Trash2, X } from 'lucide-react'
 import { Avatar } from './Avatar'
@@ -130,8 +129,6 @@ export function DayDialog({
             </span>
           </button>
         )}
-
-        <DayCalendarExport key={'calendar-' + day} day={day} />
 
         <form className="own-availability" onSubmit={submit}>
           <fieldset className="status-fieldset">
