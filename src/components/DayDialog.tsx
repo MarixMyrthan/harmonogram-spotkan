@@ -1,5 +1,5 @@
 import { OwnWorkShift, WorkDayDetails } from './WorkScheduleView'
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useMemo, useState } from 'react'
 import { Check, CircleHelp, Clock3, MapPin, MessageSquareText, Pin, PinOff, Trash2, X } from 'lucide-react'
 import { Avatar } from './Avatar'
 import type { Availability, AvailabilityStatus, Profile } from '../types'
@@ -11,6 +11,7 @@ interface DayDialogProps {
   availability: Availability[]
   currentUserId: string
   busy: boolean
+  saveError?: string | null
   isAdmin: boolean
   protectedFromCleanup: boolean
   protectionBusy: boolean
@@ -32,6 +33,7 @@ export function DayDialog({
   availability,
   currentUserId,
   busy,
+  saveError,
   isAdmin,
   protectedFromCleanup,
   protectionBusy,
@@ -41,15 +43,17 @@ export function DayDialog({
   onToggleProtection,
 }: DayDialogProps) {
   const ownEntry = availability.find((entry) => entry.user_id === currentUserId)
-  const [status, setStatus] = useState<AvailabilityStatus | null>(ownEntry?.status || null)
-  const [note, setNote] = useState(ownEntry?.note || '')
-  const [place, setPlace] = useState(ownEntry?.place || '')
-
-  useEffect(() => {
-    setStatus(ownEntry?.status || null)
-    setNote(ownEntry?.note || '')
-    setPlace(ownEntry?.place || '')
-  }, [ownEntry, day])
+  // Until the first edit, show live data. Then keep the whole response together.
+  const saved = {
+    day,
+    currentUserId,
+    status: ownEntry?.status ?? null,
+    note: ownEntry?.note ?? '',
+    place: ownEntry?.place ?? '',
+  }
+  const [draft, setDraft] = useState<typeof saved | null>(null)
+  const form = draft?.day === day && draft.currentUserId === currentUserId ? draft : saved
+  const { status, note, place } = form
 
   const profileMap = useMemo(() => new Map(profiles.map((profile) => [profile.id, profile])), [profiles])
   const answeredPeople = availability
@@ -61,14 +65,14 @@ export function DayDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!status) return
+    if (!status || busy) return
     await onSave(status, note.trim(), place.trim())
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
+    <div className="dialog-backdrop" role="presentation" onMouseDown={() => { if (!busy && !protectionBusy) onClose() }}>
       <section className="dialog" role="dialog" aria-modal="true" aria-labelledby="day-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
-        <button className="icon-button dialog-close" type="button" onClick={onClose} aria-label="Zamknij">
+        <button className="icon-button dialog-close" type="button" onClick={onClose} disabled={busy || protectionBusy} aria-label="Zamknij">
           <X size={21} />
         </button>
         <p className="eyebrow">Odpowiedzi grupy</p>
@@ -112,7 +116,7 @@ export function DayDialog({
           <button
             className={`day-retention-toggle${protectedFromCleanup ? ' enabled' : ''}`}
             type="button"
-            disabled={protectionBusy}
+            disabled={busy || protectionBusy}
             onClick={() => onToggleProtection(!protectedFromCleanup)}
             aria-pressed={protectedFromCleanup}
           >
@@ -125,21 +129,21 @@ export function DayDialog({
         )}
 
         <form className="own-availability" onSubmit={submit}>
-          <fieldset className="status-fieldset">
+          <fieldset className="status-fieldset" disabled={busy}>
             <legend>Twoja odpowiedź</legend>
             <div className="status-options">
               <label className={`status-option${status === 'available' ? ' selected' : ''}`}>
-                <input type="radio" name="status" value="available" checked={status === 'available'} onChange={() => setStatus('available')} />
+                <input type="radio" name="status" value="available" checked={status === 'available'} onChange={() => setDraft({ ...form, status: 'available' })} />
                 <Check size={19} />
                 <span><strong>Pasuje mi</strong><small>Termin jest dla mnie odpowiedni.</small></span>
               </label>
               <label className={`status-option${status === 'unsure' ? ' selected' : ''}`}>
-                <input type="radio" name="status" value="unsure" checked={status === 'unsure'} onChange={() => setStatus('unsure')} />
+                <input type="radio" name="status" value="unsure" checked={status === 'unsure'} onChange={() => setDraft({ ...form, status: 'unsure' })} />
                 <CircleHelp size={19} />
                 <span><strong>Jeszcze nie wiem</strong><small>Potrzebuję czasu na potwierdzenie.</small></span>
               </label>
               <label className={`status-option${status === 'unavailable' ? ' selected' : ''}`}>
-                <input type="radio" name="status" value="unavailable" checked={status === 'unavailable'} onChange={() => setStatus('unavailable')} />
+                <input type="radio" name="status" value="unavailable" checked={status === 'unavailable'} onChange={() => setDraft({ ...form, status: 'unavailable' })} />
                 <X size={19} />
                 <span><strong>Nie da rady</strong><small>Ten termin mi nie odpowiada.</small></span>
               </label>
@@ -150,10 +154,10 @@ export function DayDialog({
             <span className="label-with-icon"><Clock3 size={16} /> Godziny / uwagi</span>
             <textarea
               value={note}
-              onChange={(event) => setNote(event.target.value.slice(0, 200))}
+              onChange={(event) => setDraft({ ...form, note: event.target.value.slice(0, 200) })}
               placeholder="np. po 18:00, muszę jeszcze potwierdzić…"
               rows={3}
-              disabled={!status}
+              disabled={!status || busy}
             />
             <small className="character-count">{note.length}/200</small>
           </label>
@@ -162,14 +166,15 @@ export function DayDialog({
             <span className="label-with-icon"><MapPin size={16} /> Miejsce / propozycja</span>
             <input
               value={place}
-              onChange={(event) => setPlace(event.target.value.slice(0, 120))}
+              onChange={(event) => setDraft({ ...form, place: event.target.value.slice(0, 120) })}
               placeholder="np. Wrocław, Rynek albo okolice centrum"
               maxLength={120}
-              disabled={!status}
+              disabled={!status || busy}
             />
             <small className="character-count">{place.length}/120</small>
           </label>
 
+          {saveError && <p className="form-message" role="alert">{saveError}</p>}
           <div className="dialog-actions">
             <button className="primary-button" disabled={busy || !status}>
               <Check size={18} /> {busy ? 'Zapisywanie…' : 'Zapisz odpowiedź'}

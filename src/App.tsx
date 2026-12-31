@@ -1,3 +1,4 @@
+import { activationCodeForAccount } from './lib/auth'
 import { ScheduleSettingsContext, useScheduleSettings } from './components/ScheduleRange'
 import { fetchUpcomingAvailability } from './lib/upcomingAvailability'
 import { BACKEND_RECOVERED_EVENT } from './lib/backendHealth'
@@ -16,7 +17,7 @@ import { SecretVideo } from './components/SecretVideo'
 import { SolaireTrigger } from './components/SolaireTrigger'
 import { ProfileDialog } from './components/ProfileDialog'
 import { UpcomingDates } from './components/UpcomingDates'
-import { addMonths, endOfMonth, longDateLabel, monthLabel, startOfMonth, toDateKey } from './lib/date'
+import { addMonths, endOfMonth, fromDateKey, longDateLabel, monthLabel, startOfMonth, toDateKey } from './lib/date'
 import { detectClientInfo } from './lib/clientInfo'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import type { Availability, AvailabilityStatus, MeetingEvent, MeetingIdea, MeetingIdeaVote, Profile } from './types'
@@ -75,10 +76,46 @@ async function attachAvatarUrls(rawProfiles: Profile[]): Promise<Profile[]> {
   }))
 }
 
+// Keep account-specific state inside a keyed subtree. Old requests may finish
+// after sign-out, but cannot populate another user's mounted calendar.
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(false)
-  const [month, setMonth] = useState(startOfMonth(new Date()))
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) { setAuthReady(true); return }
+    let disposed = false
+    let receivedEvent = false
+    const apply = (next: Session | null) => {
+      if (disposed) return
+      const code = sessionStorage.getItem('new-member-code')
+      if (code && !activationCodeForAccount(code, next?.user.email)) {
+        sessionStorage.removeItem('new-member-code')
+      }
+      setSession(next)
+      setAuthReady(true)
+    }
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      receivedEvent = true
+      apply(next)
+    })
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!receivedEvent) apply(data.session)
+    }).catch(() => { if (!receivedEvent) apply(null) })
+    return () => { disposed = true; data.subscription.unsubscribe() }
+  }, [])
+
+  if (!isSupabaseConfigured) return <SetupError />
+  if (!authReady) return <LoadingScreen />
+  if (!session) return <AuthScreen />
+  return <AccountCalendar key={session.user.id} userId={session.user.id} email={session.user.email} />
+}
+
+function AccountCalendar({ userId, email }: { userId: string; email?: string }) {
+  const scheduleSettings = useScheduleSettings()
+  const reloadSchedule = scheduleSettings.reload
+  const today = scheduleSettings.today
+  const [month, setMonth] = useState(() => startOfMonth(fromDateKey(today)))
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [availability, setAvailability] = useState<Availability[]>([])
   const [upcomingAvailability, setUpcomingAvailability] = useState<Availability[]>([])
@@ -94,16 +131,21 @@ export default function App() {
   const [secretVideoActive, setSecretVideoActive] = useState(false)
   const [praiseActive, setPraiseActive] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
-  const scheduleSettings = useScheduleSettings()
-  const reloadSchedule = scheduleSettings.reload
+  const [loading, setLoading] = useState(true)
+  const [membershipChecked, setMembershipChecked] = useState(false)
+  const [membershipDenied, setMembershipDenied] = useState(false)
+  const profilesRequest = useRef(0)
+  const ideasRequest = useRef(0)
   const upcomingRequest = useRef(0)
-  const [loading, setLoading] = useState(false)
+  const availabilityRequest = useRef(0)
+  const allRequest = useRef(0)
   const [saving, setSaving] = useState(false)
+  const [daySaveError, setDaySaveError] = useState<string | null>(null)
   const [protectionBusy, setProtectionBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [blockedTrack, setBlockedTrack] = useState<BlockedTrack | null>(null)
-  const [newCode, setNewCode] = useState<string | null>(() => sessionStorage.getItem('new-member-code'))
+  const [newCode, setNewCode] = useState<string | null>(() => activationCodeForAccount(sessionStorage.getItem('new-member-code'), email))
   const jackpotAudioRef = useRef<HTMLAudioElement | null>(null)
   const marioAudioRef = useRef<HTMLAudioElement | null>(null)
   const ptsAudioRef = useRef<HTMLAudioElement | null>(null)
@@ -183,22 +225,6 @@ export default function App() {
 
   useEffect(() => () => {
     if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current)
-  }, [])
-
-  useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setAuthReady(true)
-      return
-    }
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
-      setAuthReady(true)
-    })
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession)
-      if (nextSession) setNewCode(sessionStorage.getItem('new-member-code'))
-    })
-    return () => data.subscription.unsubscribe()
   }, [])
 
   useEffect(() => {
@@ -376,15 +402,32 @@ export default function App() {
   }, [triggerAudioSecret])
 
   const loadProfiles = useCallback(async () => {
-    if (!session) return
+    const request = ++profilesRequest.current
     const { data, error: queryError } = await supabase.from('profiles').select('*').eq('is_active', true).order('display_name')
     if (queryError) throw queryError
-    const resolved = await attachAvatarUrls((data || []) as Profile[])
+    if (request !== profilesRequest.current) return
+    const rows = (data || []) as Profile[]
+    if (!rows.some(profile => profile.id === userId)) {
+      setMembershipDenied(true)
+      setMembershipChecked(true)
+      setProfiles([])
+      setAvailability([])
+      setUpcomingAvailability([])
+      setMeetingIdeas([])
+      setIdeaVotes([])
+      setIsAdmin(false)
+      setProtectedDays([])
+      return
+    }
+    const resolved = await attachAvatarUrls(rows)
+    if (request !== profilesRequest.current) return
+    setMembershipDenied(false)
+    setMembershipChecked(true)
     setProfiles(resolved)
-  }, [session])
+  }, [userId])
 
   const loadAvailability = useCallback(async () => {
-    if (!session) return
+    const request = ++availabilityRequest.current
     const from = toDateKey(startOfMonth(month))
     const to = toDateKey(endOfMonth(month))
     const { data, error: queryError } = await supabase
@@ -393,33 +436,33 @@ export default function App() {
       .gte('day', from)
       .lte('day', to)
       .order('day')
+    if (request !== availabilityRequest.current) return
     if (queryError) throw queryError
     setAvailability((data || []) as Availability[])
-  }, [month, session])
+  }, [month, userId])
 
   const loadUpcomingAvailability = useCallback(async () => {
-    if (!session) return
     const request = ++upcomingRequest.current
     const rows = await fetchUpcomingAvailability()
     if (request === upcomingRequest.current) setUpcomingAvailability(rows)
-  }, [session])
+  }, [userId])
 
   const loadIdeas = useCallback(async () => {
-    if (!session) return
-
+    const request = ++ideasRequest.current
     const { data: ideasData, error: ideasError } = await supabase
       .from('meeting_ideas')
       .select('*')
-      .gte('day', toDateKey(new Date()))
+      .gte('day', today)
       .order('day')
       .order('created_at')
 
     if (ideasError) throw ideasError
 
     const resolvedIdeas = (ideasData || []) as MeetingIdea[]
-    setMeetingIdeas(resolvedIdeas)
+    if (request !== ideasRequest.current) return
 
     if (resolvedIdeas.length === 0) {
+      setMeetingIdeas([])
       setIdeaVotes([])
       return
     }
@@ -430,72 +473,101 @@ export default function App() {
       .in('idea_id', resolvedIdeas.map((idea) => idea.id))
 
     if (votesError) throw votesError
+    if (request !== ideasRequest.current) return
+    setMeetingIdeas(resolvedIdeas)
     setIdeaVotes((votesData || []) as MeetingIdeaVote[])
-  }, [session])
+  }, [today, userId])
 
-  const loadProtectedDays = useCallback(async () => {
-    if (!session) return
-
+  const adminRequest = useRef(0)
+  const loadProtectedDays = useCallback(async (request: number) => {
     const { data, error: protectedDaysError } = await supabase.functions.invoke('admin-control', {
       body: { action: 'protected-days' },
     })
 
+    if (request !== adminRequest.current) return
     if (protectedDaysError) {
       console.warn('Nie udało się pobrać chronionych terminów.', protectedDaysError)
       return
     }
 
     setProtectedDays(Array.isArray(data?.days) ? data.days.map(String) : [])
-  }, [session])
+  }, [userId])
+
+  const refreshAdmin = useCallback(async () => {
+    const request = ++adminRequest.current
+    if (!navigator.onLine) return
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-control', { body: { action: 'status' } })
+      if (request !== adminRequest.current) return
+      if (error) throw error
+      const admin = data?.isAdmin === true
+      setIsAdmin(admin)
+      if (!admin) {
+        setAdminOpen(false)
+        setProtectedDays([])
+        return
+      }
+      await loadProtectedDays(request)
+    } catch {
+      if (request !== adminRequest.current) return
+      setIsAdmin(false)
+      setAdminOpen(false)
+      setProtectedDays([])
+    }
+  }, [loadProtectedDays])
+
+  useEffect(() => {
+    void refreshAdmin()
+    return () => { ++adminRequest.current }
+  }, [refreshAdmin])
 
   const loadAll = useCallback(async () => {
-    if (!session) return
+    const request = ++allRequest.current
     setLoading(true)
     setError(null)
     try {
       await Promise.all([loadProfiles(), loadAvailability(), loadUpcomingAvailability(), loadIdeas(), reloadSchedule()])
     } catch {
-      setError('Nie udało się pobrać danych. Konto mogło zostać zablokowane albo sesja wygasła.')
+      if (request === allRequest.current) setError('Nie udało się pobrać danych. Sprawdź połączenie lub zaloguj się ponownie.')
     } finally {
-      setLoading(false)
+      if (request === allRequest.current) setLoading(false)
     }
-  }, [loadAvailability, loadIdeas, loadProfiles, loadUpcomingAvailability, reloadSchedule, session])
+  }, [loadAvailability, loadIdeas, loadProfiles, loadUpcomingAvailability, reloadSchedule, userId])
 
   useEffect(() => {
     void loadAll()
-    const recovered = () => { void loadAll() }
+    const recovered = () => {
+      void loadAll()
+      void refreshAdmin()
+    }
     window.addEventListener(BACKEND_RECOVERED_EVENT, recovered)
     return () => window.removeEventListener(BACKEND_RECOVERED_EVENT, recovered)
-  }, [loadAll])
+  }, [loadAll, refreshAdmin])
 
   useEffect(() => {
-    if (!session) return
     const channel = supabase
       .channel('meeting-calendar-live')
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'work_schedule_settings' }, () => void reloadSchedule())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'availability' }, () => {
-        void Promise.all([loadAvailability(), loadUpcomingAvailability()])
+        void Promise.all([loadAvailability(), loadUpcomingAvailability()]).catch(() => setError('Nie udało się odświeżyć kalendarza.'))
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => void loadProfiles())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => { void loadProfiles().catch(() => setError('Nie udało się odświeżyć profili.')) })
       .subscribe()
     return () => { void supabase.removeChannel(channel) }
-  }, [loadAvailability, loadProfiles, loadUpcomingAvailability, reloadSchedule, session])
+  }, [loadAvailability, loadProfiles, loadUpcomingAvailability, reloadSchedule, userId])
 
 
   useEffect(() => {
-    if (!session) return
-
     const channel = supabase
       .channel('meeting-ideas-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meeting_ideas' }, () => void loadIdeas())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meeting_idea_votes' }, () => void loadIdeas())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meeting_ideas' }, () => { void loadIdeas().catch(() => setError('Nie udało się odświeżyć głosowania.')) })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meeting_idea_votes' }, () => { void loadIdeas().catch(() => setError('Nie udało się odświeżyć głosowania.')) })
       .subscribe()
 
     return () => { void supabase.removeChannel(channel) }
-  }, [loadIdeas, session])
+  }, [loadIdeas, userId])
 
   useEffect(() => {
-    if (!session) return
     const channel = supabase
       .channel('meeting-jackpot-live')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'meeting_events' }, (payload) => {
@@ -507,27 +579,9 @@ export default function App() {
       .subscribe()
 
     return () => { void supabase.removeChannel(channel) }
-  }, [playTrack, session])
+  }, [playTrack, userId])
 
   useEffect(() => {
-    if (!session) {
-      setIsAdmin(false)
-      setProtectedDays([])
-      return
-    }
-
-    supabase.functions.invoke('admin-control', { body: { action: 'status' } })
-      .then(({ data, error }) => {
-        const admin = !error && Boolean(data?.isAdmin)
-        setIsAdmin(admin)
-        if (admin) void loadProtectedDays()
-      })
-      .catch(() => setIsAdmin(false))
-  }, [loadProtectedDays, session])
-
-  useEffect(() => {
-    if (!session) return
-
     const isLocal = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
     if (isLocal) return
 
@@ -555,11 +609,11 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('focus', onVisibility)
     }
-  }, [session])
+  }, [userId])
 
   const currentProfile = useMemo(
-    () => profiles.find((profile) => profile.id === session?.user.id),
-    [profiles, session?.user.id],
+    () => profiles.find((profile) => profile.id === userId),
+    [profiles, userId],
   )
 
   const selectedAvailability = useMemo(
@@ -571,33 +625,37 @@ export default function App() {
   )
 
   const saveDay = async (status: AvailabilityStatus | null, note: string, place: string) => {
-    if (!session || !selectedDay) return
+    if (!selectedDay || saving) return
+    setDaySaveError(null)
     setSaving(true)
     setError(null)
-    const existing = selectedAvailability.find((entry) => entry.day === selectedDay && entry.user_id === session.user.id)
+    const existing = selectedAvailability.find((entry) => entry.day === selectedDay && entry.user_id === userId)
 
-    const result = status
-      ? await supabase.from('availability').upsert(
-          {
-            user_id: session.user.id,
-            day: selectedDay,
-            status,
-            note: note || null,
-            place: place || null,
-          },
-          { onConflict: 'user_id,day' },
-        )
-      : existing
-        ? await supabase.from('availability').delete().eq('id', existing.id)
-        : { error: null }
+    try {
+      const result = status
+        ? await supabase.from('availability').upsert(
+            {
+              user_id: userId,
+              day: selectedDay,
+              status,
+              note: note || null,
+              place: place || null,
+            },
+            { onConflict: 'user_id,day' },
+          )
+        : existing
+          ? await supabase.from('availability').delete().eq('id', existing.id)
+          : { error: null }
 
-    setSaving(false)
-    if (result.error) {
-      setError('Nie udało się zapisać odpowiedzi.')
-      return
+      if (result.error) throw result.error
+      setSelectedDay(null)
+      try { await Promise.all([loadAvailability(), loadUpcomingAvailability()]) }
+      catch { setError('Odpowiedź zapisana. Nie udało się odświeżyć kalendarza.') }
+    } catch {
+      setDaySaveError('Nie udało się zapisać odpowiedzi. Spróbuj ponownie.')
+    } finally {
+      setSaving(false)
     }
-    await Promise.all([loadAvailability(), loadUpcomingAvailability()])
-    setSelectedDay(null)
   }
 
   const toggleDayProtection = async (day: string, protectedFromCleanup: boolean) => {
@@ -606,24 +664,24 @@ export default function App() {
     setProtectionBusy(true)
     setError(null)
 
-    const { error: protectionError } = await supabase.functions.invoke('admin-control', {
-      body: {
-        action: 'set-day-protection',
-        day,
-        protected: protectedFromCleanup,
-      },
-    })
+    try {
+      const { error: protectionError } = await supabase.functions.invoke('admin-control', {
+        body: {
+          action: 'set-day-protection',
+          day,
+          protected: protectedFromCleanup,
+        },
+      })
 
-    setProtectionBusy(false)
-
-    if (protectionError) {
+      if (protectionError) throw protectionError
+      setProtectedDays((current) => protectedFromCleanup
+        ? [...new Set([...current, day])]
+        : current.filter((item) => item !== day))
+    } catch {
       setError('Nie udało się zmienić ochrony terminu przed automatycznym usunięciem.')
-      return
+    } finally {
+      setProtectionBusy(false)
     }
-
-    setProtectedDays((current) => protectedFromCleanup
-      ? [...new Set([...current, day])]
-      : current.filter((item) => item !== day))
   }
 
   const dismissNewCode = () => {
@@ -631,11 +689,17 @@ export default function App() {
     setNewCode(null)
   }
 
-  if (!isSupabaseConfigured) return <SetupError />
-  if (!authReady) return <LoadingScreen />
-  if (!session) return <AuthScreen />
-  if (loading && profiles.length === 0) return <LoadingScreen />
-  if (!loading && !error && profiles.length === 0) return <AccessDenied />
+  if (membershipDenied) return <AccessDenied />
+  if (!membershipChecked) {
+    if (!error) return <LoadingScreen />
+    return <main className="center-page"><section className="status-card">
+      <h1>Nie udało się zweryfikować konta</h1>
+      <p>{error}</p>
+      <button className="secondary-button" type="button" disabled={loading} onClick={() => { void loadAll(); void refreshAdmin() }}>Spróbuj ponownie</button>
+      <button className="secondary-button" type="button" onClick={() => void supabase.auth.signOut()}>Wyloguj</button>
+    </section></main>
+  }
+  if (!currentProfile) return <AccessDenied />
 
   return (
     <ScheduleSettingsContext.Provider value={scheduleSettings}>
@@ -686,12 +750,13 @@ export default function App() {
 
         <section className="page-heading">
           <UpcomingDates
+            today={today}
             profiles={profiles}
             availability={upcomingAvailability}
             ideas={meetingIdeas}
             votes={ideaVotes}
           />
-          <button className="secondary-button" type="button" onClick={() => void loadAll()} disabled={loading}>
+          <button className="secondary-button" type="button" onClick={() => { void loadAll(); void refreshAdmin() }} disabled={loading}>
             <RefreshCw size={17} className={loading ? 'spin' : ''} /> Odśwież
           </button>
         </section>
@@ -703,19 +768,20 @@ export default function App() {
             <button className="icon-button" type="button" onClick={() => setMonth((current) => addMonths(current, -1))} aria-label="Poprzedni miesiąc"><ChevronLeft /></button>
             <div>
               <h2>{monthLabel(month)}</h2>
-              <button className="text-button" type="button" onClick={() => setMonth(startOfMonth(new Date()))}>Przejdź do bieżącego miesiąca</button>
+              <button className="text-button" type="button" onClick={() => setMonth(startOfMonth(fromDateKey(today)))}>Przejdź do bieżącego miesiąca</button>
             </div>
             <button className="icon-button" type="button" onClick={() => setMonth((current) => addMonths(current, 1))} aria-label="Następny miesiąc"><ChevronRight /></button>
           </div>
 
           <CalendarView
+            today={today}
             month={month}
             profiles={profiles}
             availability={availability}
-            currentUserId={session.user.id}
+            currentUserId={userId}
             protectedDays={protectedDays}
             showProtectionMarks={isAdmin}
-            onSelectDay={setSelectedDay}
+            onSelectDay={day => { setDaySaveError(null); setSelectedDay(day) }}
           />
 
           <div className="legend">
@@ -729,10 +795,12 @@ export default function App() {
 
       {selectedDay && (
         <DayDialog
+          key={selectedDay}
+          saveError={daySaveError}
           day={selectedDay}
           profiles={profiles}
           availability={selectedAvailability}
-          currentUserId={session.user.id}
+          currentUserId={userId}
           busy={saving}
           isAdmin={isAdmin}
           protectedFromCleanup={protectedDays.includes(selectedDay)}
@@ -752,9 +820,9 @@ export default function App() {
         />
       )}
 
-      {adminOpen && isAdmin && session && (
+      {adminOpen && isAdmin && (
         <AdminPanel
-          currentUserId={session.user.id}
+          currentUserId={userId}
           onClose={() => setAdminOpen(false)}
           onUsersChanged={loadProfiles}
         />
@@ -763,7 +831,7 @@ export default function App() {
       {chatOpen && (
         <ChatPanel
           profiles={profiles}
-          currentUserId={session.user.id}
+          currentUserId={userId}
           onClose={() => setChatOpen(false)}
         />
       )}
@@ -771,11 +839,12 @@ export default function App() {
 
       {ideasOpen && (
         <IdeasPanel
+          today={today}
           profiles={profiles}
           availability={upcomingAvailability}
           ideas={meetingIdeas}
           votes={ideaVotes}
-          currentUserId={session.user.id}
+          currentUserId={userId}
           isAdmin={isAdmin}
           onClose={() => setIdeasOpen(false)}
           onDataChanged={loadIdeas}
