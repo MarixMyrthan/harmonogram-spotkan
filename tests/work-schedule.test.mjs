@@ -41,7 +41,7 @@ test('consecutive nights display full shifts on their start dates while availabi
     assert.equal(personalWorkLabel(first), label)
     assert.equal(personalWorkLabel(second), label)
     assert.equal(personalWorkLabel(second, 'details'), `Nocka z wczoraj do ${until}, Praca ${label}`)
-    assert.equal(personalWorkLabel(morning), '')
+    assert.equal(personalWorkLabel(morning), 'Wolne')
     assert.equal(personalWorkLabel(morning, 'details'), `Nocka z wczoraj do ${until}`)
     assert.equal(personalWorkLabel(personWorkDay(schedule, '2027-02-03')), 'Wolne')
     assert.deepEqual(windows(second.free), [gap])
@@ -49,15 +49,26 @@ test('consecutive nights display full shifts on their start dates while availabi
   }
 })
 
-test('hiding the morning after a night shift preserves rest and group availability', () => {
+test('Wolne after a night shift preserves rest and partial group availability', () => {
   const night = make([[shift(23,7)], []], {nightAfter: 180})
   const day = '2027-01-02'
   const morning = personWorkDay(night, day)
-  assert.equal(personalWorkLabel(morning), '')
+  assert.equal(personalWorkLabel(morning), 'Wolne')
   assert.deepEqual(windows(morning.work), ['00:00–07:00'])
+  assert.deepEqual(windows(morning.free), ['10:00–24:00'])
   const group = workProjection([profile('a', night), profile('b', make([[]]))], [], day)
   assert.equal(group.kind, 'partial')
   assert.deepEqual(windows(group.meetingWindows), ['10:00–24:00'])
+})
+
+test('a new shift or explicit leave takes precedence over Wolne after a night', () => {
+  const second = '2027-01-02'
+  const schedule = make([[shift(19,7)], [shift(16,21)]])
+  assert.equal(personalWorkLabel(personWorkDay(schedule, second)), '16:00–21:00')
+  schedule.overrides[second] = {kind: 'leave', shifts: []}
+  const onLeave = personWorkDay(schedule, second)
+  assert.equal(personalWorkLabel(onLeave), 'Urlop')
+  assert.deepEqual(windows(onLeave.free), ['07:00–24:00'])
 })
 
 test('a shift starting at midnight is not a continuation of a night shift', () => {
