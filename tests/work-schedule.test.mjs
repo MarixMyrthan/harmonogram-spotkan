@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addWorkDays, cycleIndex, easterSunday, isDateKey, isWorkSchedule, isValidWorkRange, newWorkSchedule,
+  addWorkDays, calendarWorkMark, cycleIndex, easterSunday, isDateKey, isWorkSchedule, isValidWorkRange, newWorkSchedule,
   personalWorkLabel, polishHoliday, scheduledDay, shiftEnd, shiftForSelection, shiftFromTimes,
   shiftLabel, shiftNames, shiftTypeOf, warsawNow, workRange,
 } from '../src/lib/workSchedule.ts'
@@ -156,4 +156,33 @@ test('range includes the final configured day and moves at Warsaw midnight', () 
   const after = warsawNow(new Date('2027-03-28T22:00:00Z'))
   assert.equal(workRange(before.day,1).throughDay, '2027-03-29')
   assert.equal(workRange(after.day,1).throughDay, '2027-03-30')
+})
+
+test('month shows only shift codes, details keep the selected name and hours', () => {
+  const schedule = make([
+    [shift('day',7,19)], [shift('afternoon',14,22)], [shift('night',19,7)],
+    [shift('night',23,7)], [], [shift('afternoon',11,19)],
+  ])
+  const days = schedule.days.map((_,i) => scheduledDay(schedule,addWorkDays(start,i)))
+  assert.deepEqual(days.map(d => calendarWorkMark(d).code), ['D','P','N','N','W','P'])
+  assert.deepEqual(days.map(d => calendarWorkMark(d).name),
+    ['Dniówka','Popołudniówka','Nocka','Nocka','Wolne','Popołudniówka'])
+  assert.deepEqual(days.map(personalWorkLabel), [
+    'Dniówka (07:00–19:00)', 'Popołudniówka (14:00–22:00)', 'Nocka (19:00–07:00)',
+    'Nocka (23:00–07:00)', 'Wolne', 'Popołudniówka (11:00–19:00)',
+  ])
+})
+
+test('calendar codes respect holiday rules, exceptions and existing profiles', () => {
+  const schedule = make([[legacy(7,19)], [legacy(19,7)], []], {holidaysOff:true})
+  const mark = day => calendarWorkMark(scheduledDay(schedule,day)).code
+  assert.equal(mark(start),'W')
+  assert.equal(mark('2027-01-02'),'N')
+  assert.equal(mark('2027-01-03'),'W')
+  assert.equal(mark('2027-01-04'),'D')
+  schedule.overrides[start] = {kind:'modified',shifts:[shift('afternoon',15,23)]}
+  assert.equal(mark(start),'P')
+  schedule.overrides[start] = {kind:'leave',shifts:[]}
+  assert.equal(mark(start),'W')
+  assert.equal(label(schedule,start),'Urlop')
 })

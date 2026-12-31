@@ -1,4 +1,4 @@
-import { WorkDayDetails } from './WorkScheduleView'
+import { OwnWorkShift, WorkDayDetails } from './WorkScheduleView'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Check, CircleHelp, Clock3, MapPin, MessageSquareText, Pin, PinOff, Trash2, X } from 'lucide-react'
 import { Avatar } from './Avatar'
@@ -73,6 +73,7 @@ export function DayDialog({
         </button>
         <p className="eyebrow">Odpowiedzi grupy</p>
         <h2 id="day-dialog-title">{longDateLabel(day)}</h2>
+        <OwnWorkShift day={day} profile={profileMap.get(currentUserId)} />
 
         <div className="people-list">
           {answeredPeople.length === 0 ? (
