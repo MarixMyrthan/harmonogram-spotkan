@@ -1,4 +1,3 @@
-import { WorkSuggestions } from './WorkScheduleView'
 import { CalendarCheck2, Mail } from 'lucide-react'
 import { useMemo } from 'react'
 import { longDateLabel } from '../lib/date'
@@ -15,7 +14,6 @@ interface UpcomingDatesProps {
   availability: Availability[]
   ideas: MeetingIdea[]
   votes: MeetingIdeaVote[]
-  onSelectDay: (day: string) => void
 }
 
 export function UpcomingDates({
@@ -23,7 +21,6 @@ export function UpcomingDates({
   availability,
   ideas,
   votes,
-  onSelectDay,
 }: UpcomingDatesProps) {
   const dates = useMemo(
     () => findUpcomingDates(profiles, availability),
@@ -157,7 +154,6 @@ export function UpcomingDates({
           </table>
         </div>
       )}
-      <WorkSuggestions profiles={profiles} availability={availability} onSelectDay={onSelectDay} />
     </section>
   )
 }

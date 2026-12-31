@@ -1,5 +1,5 @@
 import { useScheduleRange } from './ScheduleRange'
-import { personalWorkLabel, personWorkDay, polishHoliday, workProjection, formatWindow, formatWindows } from '../lib/workSchedule'
+import { isWorkSchedule, personalWorkLabel, polishHoliday, scheduledDay } from '../lib/workSchedule'
 import { useMemo } from 'react'
 import { Check, CircleHelp, Mail, Pin, UsersRound, X } from 'lucide-react'
 import type { Availability, Profile } from '../types'
@@ -50,7 +50,7 @@ export function CalendarView({
   showProtectionMarks,
   onSelectDay,
 }: CalendarViewProps) {
-  const { range } = useScheduleRange()
+  const { range, failed, reload } = useScheduleRange()
   const cells = useMemo(() => buildMonthGrid(month), [month])
   const today = toDateKey(new Date())
   const protectedDaySet = useMemo(() => new Set(protectedDays), [protectedDays])
@@ -66,8 +66,15 @@ export function CalendarView({
 
   const profileById = useMemo(() => new Map(profiles.map((profile) => [profile.id, profile])), [profiles])
 
+  const schedule = profileById.get(currentUserId)?.work_schedule
+  const ownSchedule = useMemo(() => isWorkSchedule(schedule) ? schedule : null, [schedule])
+
   return (
     <div className="calendar-shell">
+      {failed && <p className="work-hint work-range-error" role="status">
+        Nie udało się odświeżyć zakresu grafiku.{' '}
+        <button type="button" className="text-button" onClick={() => void reload()}>Spróbuj ponownie</button>
+      </p>}
       <div className="weekday-row">
         {WEEKDAYS.map((weekday) => <div key={weekday}>{weekday}</div>)}
       </div>
@@ -82,12 +89,8 @@ export function CalendarView({
           const hiddenCount = Math.max(0, entries.length - visibleEntries.length)
           const protectedFromCleanup = protectedDaySet.has(key)
           const holiday = polishHoliday(key)
-          const showWork = range && key <= range.throughDay
-          const ownWork = showWork ? personWorkDay(profileById.get(currentUserId)?.work_schedule, key) : null
+          const ownWork = ownSchedule && range && key <= range.throughDay ? scheduledDay(ownSchedule, key) : null
           const ownLabel = ownWork && personalWorkLabel(ownWork)
-          const projection = showWork ? workProjection(profiles, entries, key) : null
-          const projectionLabel = projection?.kind === 'full' ? 'Cały dzień wolny wg grafiku'
-            : projection?.kind === 'partial' ? 'Wspólne okno: ' + formatWindows(projection.meetingWindows) : null
 
           return (
             <button
@@ -95,7 +98,7 @@ export function CalendarView({
               className={`calendar-day${statusClass}${ownEntry ? ' own' : ''}${key === today ? ' today' : ''}${protectedFromCleanup ? ' cleanup-protected' : ''}`}
               key={key}
               onClick={() => onSelectDay(key)}
-              aria-label={`${key}: ${getDayDescription(entries, profiles.length)}${protectedFromCleanup ? ', chroniony przed automatycznym usunięciem' : ''}${holiday ? ', święto: ' + holiday : ''}${ownLabel ? ', Twój grafik: ' + ownLabel : ''}${projectionLabel ? ', ' + projectionLabel : ''}`}
+              aria-label={`${key}: ${getDayDescription(entries, profiles.length)}${protectedFromCleanup ? ', chroniony przed automatycznym usunięciem' : ''}${holiday ? ', święto: ' + holiday : ''}${ownLabel ? ', Twój grafik: ' + ownLabel : ''}`}
             >
               <span className="day-number">{date.getDate()}</span>
               {ownEntry && (
@@ -110,10 +113,9 @@ export function CalendarView({
                   <Pin size={13} />
                 </span>
               )}
-              {(holiday || ownLabel || projectionLabel) && <div className="work-cell-info">
+              {(holiday || ownLabel) && <div className="work-cell-info">
                 {holiday && <span className="work-holiday-mark" title={holiday}>Święto</span>}
                 {ownLabel && <span className="work-own-mark" title={'Twój grafik: ' + ownLabel}>{ownLabel}</span>}
-                {projection && projectionLabel && <span className={`work-projection-mark ${projection.kind}`} title={projectionLabel}>{projection.kind === 'full' ? 'Cały dzień' : 'Wsp. ' + formatWindow(projection.meetingWindows[0]) + (projection.meetingWindows.length > 1 ? ' +' + (projection.meetingWindows.length - 1) : '')}</span>}
               </div>}
               <div className="day-summary">
                 <span className="person-count"><UsersRound size={14} /> {entries.length}/{profiles.length}</span>

@@ -801,7 +801,6 @@ function AccountCalendar({ userId }: { userId: string }) {
             availability={upcomingAvailability}
             ideas={meetingIdeas}
             votes={ideaVotes}
-            onSelectDay={day => { setDaySaveError(null); setSelectedDay(day) }}
           />
           <button className="secondary-button" type="button" onClick={() => void loadAll()} disabled={loading}>
             <RefreshCw size={17} className={loading ? 'spin' : ''} /> Odśwież
@@ -835,8 +834,6 @@ function AccountCalendar({ userId }: { userId: string }) {
             <span><i className="legend-dot everyone-dot" /> Wszystkim pasuje</span>
             <span><i className="legend-dot unsure-dot" /> Ktoś jeszcze nie wie</span>
             <span><i className="legend-dot unavailable-dot" /> Komuś nie pasuje</span>
-            <span><i className="legend-dot work-full-dot" /> Cały dzień wolny wg grafiku</span>
-            <span><i className="legend-dot work-partial-dot" /> Wspólne wolne godziny wg grafiku</span>
           </div>
         </section>
       </main>
