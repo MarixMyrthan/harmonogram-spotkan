@@ -285,13 +285,16 @@ export function personalWorkLabel(day: PersonWorkDay, view: 'calendar' | 'detail
     if (day.blocked.length) return 'Bufor'
     return day.source === 'leave' ? 'Urlop' : 'Wolne'
   }
-  // On consecutive nights the calendar shows only the shift that starts today.
-  const starts = day.work.filter(w => !w.fromYesterday)
-  const visible = details || !starts.length ? day.work : starts
+  let visible = day.work
+  if (!details) {
+    // Night shifts are already labelled on their start date. Keep the separate duty reminder.
+    const starts = day.work.filter(w => !w.fromYesterday)
+    visible = starts.length ? starts : day.work.filter(w => w.kind === 'duty')
+  }
   return visible.map(w => {
     const duty = w.kind === 'duty'
     if (w.fromYesterday) {
-      const label = duty ? 'Dyżur z wczoraj' : details ? 'Nocka z wczoraj' : 'Po nocce'
+      const label = duty ? 'Dyżur z wczoraj' : 'Nocka z wczoraj'
       return `${label} do ${formatMinute(w.end)}`
     }
     const prefix = details ? (duty ? 'Dyżur ' : 'Praca ') : (duty ? 'D ' : '')

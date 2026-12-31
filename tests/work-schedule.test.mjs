@@ -41,11 +41,23 @@ test('consecutive nights display full shifts on their start dates while availabi
     assert.equal(personalWorkLabel(first), label)
     assert.equal(personalWorkLabel(second), label)
     assert.equal(personalWorkLabel(second, 'details'), `Nocka z wczoraj do ${until}, Praca ${label}`)
-    assert.equal(personalWorkLabel(morning), `Po nocce do ${until}`)
+    assert.equal(personalWorkLabel(morning), '')
+    assert.equal(personalWorkLabel(morning, 'details'), `Nocka z wczoraj do ${until}`)
     assert.equal(personalWorkLabel(personWorkDay(schedule, '2027-02-03')), 'Wolne')
     assert.deepEqual(windows(second.free), [gap])
     assert.deepEqual(windows(morning.free), [`${until}–24:00`])
   }
+})
+
+test('hiding the morning after a night shift preserves rest and group availability', () => {
+  const night = make([[shift(23,7)], []], {nightAfter: 180})
+  const day = '2027-01-02'
+  const morning = personWorkDay(night, day)
+  assert.equal(personalWorkLabel(morning), '')
+  assert.deepEqual(windows(morning.work), ['00:00–07:00'])
+  const group = workProjection([profile('a', night), profile('b', make([[]]))], [], day)
+  assert.equal(group.kind, 'partial')
+  assert.deepEqual(windows(group.meetingWindows), ['10:00–24:00'])
 })
 
 test('a shift starting at midnight is not a continuation of a night shift', () => {
