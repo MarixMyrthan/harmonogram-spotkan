@@ -1,3 +1,5 @@
+import type { WorkSchedule } from './lib/workSchedule'
+
 export type AvailabilityStatus = 'available' | 'unsure' | 'unavailable'
 
 export interface Profile {
@@ -8,6 +10,7 @@ export interface Profile {
   avatar_url?: string | null
   is_active: boolean
   colorblind_mode: boolean
+  work_schedule?: WorkSchedule | null
   created_at: string
   updated_at: string
 }
@@ -54,3 +57,4 @@ export interface MeetingIdeaVote {
   created_at: string
   updated_at: string
 }
+

@@ -30,8 +30,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Test backend status
-        run: node --test tests/backend-health.test.mjs
+      - name: Test backend status and work schedules
+        run: node --test tests/backend-health.test.mjs tests/work-schedule.test.mjs
 
       - name: Build
         run: npm run build

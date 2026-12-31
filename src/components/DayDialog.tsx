@@ -1,3 +1,4 @@
+import { WorkDayDetails } from './WorkScheduleView'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Check, CircleHelp, Clock3, MapPin, MessageSquareText, Pin, PinOff, Trash2, X } from 'lucide-react'
 import { Avatar } from './Avatar'
@@ -13,6 +14,7 @@ interface DayDialogProps {
   isAdmin: boolean
   protectedFromCleanup: boolean
   protectionBusy: boolean
+  onProfileUpdated: () => Promise<void>
   onClose: () => void
   onSave: (status: AvailabilityStatus | null, note: string, place: string) => Promise<void>
   onToggleProtection: (protectedFromCleanup: boolean) => void
@@ -33,6 +35,7 @@ export function DayDialog({
   isAdmin,
   protectedFromCleanup,
   protectionBusy,
+  onProfileUpdated,
   onClose,
   onSave,
   onToggleProtection,
@@ -101,6 +104,8 @@ export function DayDialog({
             Nie odpowiedzieli: {missingPeople.map((profile) => profile.display_name).join(', ')}
           </p>
         )}
+
+        <WorkDayDetails day={day} profiles={profiles} availability={availability} currentUserId={currentUserId} onProfileUpdated={onProfileUpdated} />
 
         {isAdmin && (
           <button
@@ -179,3 +184,4 @@ export function DayDialog({
     </div>
   )
 }
+

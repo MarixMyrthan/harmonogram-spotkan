@@ -1,0 +1,157 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  addWorkDays, cycleIndex, easterSunday, findWorkSuggestions, formatWindow, isDateKey, isWorkSchedule,
+  newWorkSchedule, personWorkDay, polishHoliday, presetDays, scheduledDay, shiftFromTimes,
+  warsawNow, workProjection,
+} from '../src/lib/workSchedule.ts'
+
+const start = '2027-01-01'
+const make = (days, extra = {}) => ({...newWorkSchedule(start), days, ...extra})
+const shift = (from, to, kind = 'work') => shiftFromTimes(from * 60, to * 60, kind)
+const windows = values => values.map(formatWindow)
+const profile = (id, work_schedule) => ({id, work_schedule})
+const row = (day, user_id, status) => ({day, user_id, status})
+
+test('8-day shift cycle repeats with nights continuing into the next date', () => {
+  const schedule = make(presetDays('eight'))
+  assert.equal(schedule.days.length, 8)
+  assert.deepEqual(schedule.days.map(d => d.length), [1,1,0,1,1,0,0,0])
+  assert.deepEqual(windows(personWorkDay(schedule, '2027-01-01').free), ['00:00–07:00','19:00–24:00'])
+  assert.deepEqual(windows(personWorkDay(schedule, '2027-01-03').free), ['00:00–24:00'])
+  assert.deepEqual(windows(personWorkDay(schedule, '2027-01-04').work), ['19:00–24:00'])
+  assert.deepEqual(windows(personWorkDay(schedule, '2027-01-05').work), ['00:00–07:00','19:00–24:00'])
+  assert.deepEqual(windows(personWorkDay(schedule, '2027-01-06').work), ['00:00–07:00'])
+  assert.deepEqual(windows(personWorkDay(schedule, '2027-01-06').free), ['07:00–24:00'])
+  assert.deepEqual(windows(personWorkDay(schedule, '2027-01-07').free), ['00:00–24:00'])
+  assert.equal(cycleIndex(schedule, '2027-01-09'), 0)
+  assert.equal(personWorkDay(schedule, '2026-12-31'), null)
+})
+
+test('21-day rotations and 7-day weekday schedules use the full cycle', () => {
+  const monday = '2027-01-04'
+  const three = make(presetDays('three'), {startDay: monday})
+  const week = make(presetDays('week'), {startDay: monday})
+  assert.equal(three.days.length, 21)
+  assert.equal(week.days.length, 7)
+  assert.deepEqual(windows(personWorkDay(three, monday).work), ['06:00–14:00'])
+  assert.deepEqual(windows(personWorkDay(three, '2027-01-11').work), ['22:00–24:00'])
+  assert.deepEqual(windows(personWorkDay(three, '2027-01-16').work), ['00:00–06:00'])
+  assert.deepEqual(windows(personWorkDay(three, '2027-01-17').work), [])
+  assert.deepEqual(windows(personWorkDay(three, '2027-01-18').work), ['14:00–22:00'])
+  assert.deepEqual(windows(personWorkDay(three, '2027-01-25').work), ['06:00–14:00'])
+  assert.deepEqual(windows(personWorkDay(week, '2027-01-09').work), [])
+})
+
+test('buffers account for previous two dates, following date, and overnight rest', () => {
+  const night = make(presetDays('eight'), {before:60, after:60, nightAfter:480})
+  assert.deepEqual(windows(personWorkDay(night, '2027-01-05').free), ['15:00–18:00'])
+  assert.deepEqual(windows(personWorkDay(night, '2027-01-06').work), ['00:00–07:00'])
+  assert.deepEqual(windows(personWorkDay(night, '2027-01-06').free), ['15:00–24:00'])
+  const day = make([[shift(20,20,'duty')],[],[],[shift(3,8)]], {after:1440, before:1440})
+  assert.deepEqual(windows(personWorkDay(day, '2027-01-03').blocked), ['00:00–24:00'])
+  const split = make([[shift(7,11), shift(14,18,'duty')],[]])
+  assert.deepEqual(windows(personWorkDay(split, start).free), ['00:00–07:00','11:00–14:00','18:00–24:00'])
+  assert.equal(personWorkDay(split, start).work[1].kind, 'duty')
+})
+
+test('24h duty with non-midnight start crosses dates and never counts a full free day', () => {
+  const schedule = make([[shift(7,7,'duty')],[],[]])
+  assert.equal(schedule.days[0][0].duration,1440)
+  assert.deepEqual(windows(personWorkDay(schedule,start).work), ['07:00–24:00'])
+  assert.deepEqual(windows(personWorkDay(schedule,'2027-01-02').work), ['00:00–07:00'])
+  assert.deepEqual(windows(personWorkDay(schedule,'2027-01-03').free), ['00:00–24:00'])
+  const full = make([[shift(0,0,'duty')],[]])
+  assert.deepEqual(windows(personWorkDay(full,start).free), [])
+})
+
+test('named holidays are opt-in exceptions, preserve cycle phase and previous night', () => {
+  assert.equal(easterSunday(2027),'2027-03-28')
+  assert.equal(polishHoliday('2027-03-29'),'Poniedziałek Wielkanocny')
+  assert.equal(polishHoliday('2027-05-16'),'Zielone Świątki')
+  assert.equal(polishHoliday('2027-05-27'),'Boże Ciało')
+  assert.equal(polishHoliday('2027-12-24'),'Wigilia Bożego Narodzenia')
+  assert.equal(polishHoliday('2024-12-24'),null)
+  assert.equal(polishHoliday('2027-01-03'),null)
+  const schedule = make([[shift(22,6)]], {holidaysOff:true})
+  const holiday = personWorkDay(schedule,'2027-01-06')
+  assert.equal(holiday.source,'holiday')
+  assert.deepEqual(windows(holiday.work), ['00:00–06:00'])
+  assert.deepEqual(windows(personWorkDay({...schedule,holidaysOff:false},'2027-01-06').work), ['00:00–06:00','22:00–24:00'])
+  const withOverride = {...schedule,overrides:{'2027-01-06':{kind:'modified',shifts:[shift(7,19,'duty')]}}}
+  assert.deepEqual(windows(personWorkDay(withOverride,'2027-01-06').work), ['00:00–06:00','07:00–19:00'])
+  assert.equal(cycleIndex(withOverride,'2027-01-07'),0)
+  const holidayCycle=make(presetDays('week'),{startDay:'2027-01-04',holidaysOff:true})
+  assert.equal(scheduledDay(holidayCycle,'2027-01-06').shifts.length,0)
+  assert.equal(cycleIndex(holidayCycle,'2027-01-07'),3)
+  assert.equal(scheduledDay(holidayCycle,'2027-01-07').shifts.length,1)
+})
+
+test('day override replaces only shifts starting on that date and can be removed', () => {
+  const schedule = make(presetDays('eight'),{overrides:{'2027-01-05':{kind:'leave',shifts:[]}}})
+  assert.equal(personWorkDay(schedule,'2027-01-05').source,'leave')
+  assert.deepEqual(windows(personWorkDay(schedule,'2027-01-05').work),['00:00–07:00'])
+  assert.deepEqual(windows(personWorkDay(schedule,'2027-01-06').work),[])
+  const restored={...schedule,overrides:{}}
+  assert.deepEqual(windows(personWorkDay(restored,'2027-01-06').work),['00:00–07:00'])
+})
+
+test('DST transitions & month/year boundaries never shift civil cycle index', () => {
+  process.env.TZ='Europe/Warsaw'
+  const schedule=make(presetDays('eight'),{startDay:'2027-03-26'})
+  assert.equal(cycleIndex(schedule,'2027-03-28'),2)
+  assert.equal(cycleIndex(schedule,'2027-03-29'),3)
+  assert.equal(addWorkDays('2027-12-31',1),'2028-01-01')
+  assert.equal(addWorkDays('2028-02-28',1),'2028-02-29')
+  assert.equal(addWorkDays('2027-10-31',1),'2027-11-01')
+  assert.equal(warsawNow(new Date('2027-03-28T01:30:00Z')).minute,210)
+})
+
+test('group projections require every schedule, distinguish full and partial, honor veto', () => {
+  const a=profile('a',make([[shift(7,19)],[]]))
+  const b=profile('b',make([[shift(6,14)],[]]))
+  const c=profile('c',make([[shift(7,15)],[]]))
+  const profiles=[a,b,c]
+  const partial=workProjection(profiles,[],start)
+  assert.equal(partial.kind,'partial')
+  assert.deepEqual(windows(partial.commonFree),['00:00–06:00','19:00–24:00'])
+  assert.deepEqual(windows(partial.meetingWindows),['19:00–24:00'])
+  assert.equal(workProjection(profiles,[],'2027-01-02').kind,'full')
+  const veto=workProjection(profiles,[row(start,'b','unavailable')],start)
+  assert.equal(veto.kind,null)
+  assert.equal(veto.hasVeto,true)
+  assert.equal(workProjection(profiles,[row(start,'other','unavailable')],start).kind,'partial')
+  assert.equal(workProjection([a,profile('b',null)],[],start).kind,null)
+  assert.equal(workProjection([a,profile('b',make([[]],{startDay:'2027-01-02'}))],[],start).kind,null)
+  const nightOnly=workProjection([profile('a',make([[shift(8,0)]]))],[],start)
+  assert.deepEqual(windows(nightOnly.commonFree), ['00:00–08:00'])
+  assert.equal(nightOnly.kind,null)
+})
+
+test('suggestions do not show past time, vetoed days, or windows shorter than two hours', () => {
+  const p=profile('a',make([[shift(7,19)],[],[]]))
+  const dates=findWorkSuggestions([p],[row('2027-01-02','a','unavailable')],{day:start,minute:23*60},4,4)
+  assert.deepEqual(dates.map(d=>d.day),['2027-01-03','2027-01-04'])
+  assert.equal(dates[0].kind,'full')
+  const today=findWorkSuggestions([p],[],{day:start,minute:20*60},1,1)[0]
+  assert.deepEqual(windows(today.windows),['20:00–24:00'])
+  assert.equal(today.remainingToday,true)
+  assert.deepEqual(findWorkSuggestions([p,profile('b',undefined)],[],{day:start,minute:0}),[])
+  const tooShort=profile('a',make([[shift(0,23)]]))
+  assert.equal(workProjection([tooShort],[],start).kind,null)
+})
+
+test('reject invalid data and invalid calendar dates', () => {
+  const base=make(presetDays('eight'))
+  assert.ok(isWorkSchedule(base))
+  assert.equal(isDateKey('2027-02-29'),false)
+  assert.equal(isDateKey('2028-02-29'),true)
+  for(const s of [
+    {...base,startDay:'2027-02-30'}, {...base,version:2}, {...base,days:[]},
+    {...base,after:1441}, {...base,before:-1}, {...base,nightAfter:1.5},
+    {...base,days:[[{start:1440,duration:1,kind:'work'}]]}, {...base,days:[[{start:0,duration:0,kind:'work'}]]},
+    {...base,overrides:{'2027-01-01':{kind:'free',shifts:[shift(7,15)]}}},
+    {...base,overrides:{'2027-01-01':{kind:'modified',shifts:[]}}},
+    {...base,holidaysOff:'yes'}, {...base,overrides:null},
+  ]) assert.equal(isWorkSchedule(s),false)
+})
